@@ -1,4 +1,4 @@
-const CACHE='atm-shield-demo-v1.0.0';
+const CACHE='atm-shield-demo-v1.0.1';
 const ASSETS=['./','./index.html','./styles.css','./data.js','./core.js','./db.js','./app.js','./icon.svg','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS))));
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('atm-shield-demo-')&&key!==CACHE).map(key=>caches.delete(key)))),self.clients.claim()])));
