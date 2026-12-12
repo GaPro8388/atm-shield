@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {CONFIG,PROFILES,SHAPES,demoAmount,makeATM,makeSession} from '../data.js';
+import {compute,confirmB,confirmC,completeATM,recheck,metrics,record,report,reportCSV,csvCell} from '../core.js';
+function fixture(profile=PROFILES[0]){const a=makeATM('DEMO-TEST-001',demoAmount(profile));a.b.counts=[...profile.counts];a.c.features=SHAPES.map(shape=>({color:profile.color,shape,pattern:profile.pattern}));return a;}
+function confirm(a){confirmB(a);confirmC(a);return a;}
+for(const profile of PROFILES)test(`Cơ cấu ${profile.id} khớp A/B/C từng cassette`,()=>{const r=compute(confirm(fixture(profile)));assert.equal(r.status,'matched');assert.equal(r.a,r.b);assert.equal(r.b,r.c);assert.deepEqual(r.cassetteErrors,[]);});
+test('ATM mới không có số tờ điền sẵn',()=>assert.deepEqual(makeATM('DEMO-TEST',1).b.counts,[null,null,null,null]));
+test('KSV xác nhận trước vẫn giữ kín kết quả chéo',()=>{const a=fixture();confirmB(a);const r=compute(a);assert.equal(r.status,'pending');assert.equal(r.b,undefined);assert.equal(r.c,undefined);});
+test('CBGN xác nhận trước vẫn giữ kín kết quả chéo',()=>{const a=fixture();confirmC(a);const r=compute(a);assert.equal(r.status,'pending');assert.equal(r.b,undefined);assert.equal(r.c,undefined);});
+test('Thiếu xác nhận không được kết luận khớp',()=>assert.equal(compute(fixture()).status,'pending'));
+test('Một cassette trống không được xem là số 0',()=>{const a=fixture();a.b.counts[2]=null;assert.throws(()=>confirmB(a),/4 cassette/);});
+test('Số tờ 0 là dữ liệu chủ động hợp lệ nhưng vẫn phải đối chiếu',()=>{const a=fixture();a.b.counts[2]=0;assert.doesNotThrow(()=>confirmB(a));confirmC(a);assert.equal(compute(a).status,'mismatch');});
+for(const n of [-1,1.5,NaN,Infinity,10001,'120'])test(`Chặn số tờ không hợp lệ: ${String(n)}`,()=>{const a=fixture();a.b.counts[0]=n;assert.throws(()=>confirmB(a));});
+test('Sai một tờ cho đúng chênh lệch mệnh giá cassette',()=>{const a=fixture();a.b.counts[1]++;const r=compute(confirm(a));assert.equal(r.status,'mismatch');assert.equal(r.differences.bMinusA,CONFIG.denominations[1]);assert.deepEqual(r.cassetteErrors,[2]);});
+test('Lấy nhầm bao đã biết phải đỏ, không khớp',()=>{const a=fixture();a.c.features=fixture(PROFILES[1]).c.features;const r=compute(confirm(a));assert.equal(r.status,'mismatch');assert.notEqual(r.differences.cMinusA,0);});
+test('Đảo bao C1/C2, tổng bằng nhau vẫn sai cassette',()=>{const a=fixture();[a.c.features[0],a.c.features[1]]=[a.c.features[1],a.c.features[0]];const r=compute(confirm(a));assert.equal(r.a,r.b);assert.equal(r.a,r.c);assert.equal(r.status,'mismatch');assert.deepEqual(r.cassetteErrors,[1,2]);});
+test('Số tờ lệch bù trừ cho cùng tổng tiền vẫn đỏ',()=>{const a=fixture();a.b.counts[0]-=2;a.b.counts[1]+=5;const r=compute(confirm(a));assert.equal(r.a,r.b);assert.equal(r.status,'mismatch');assert.deepEqual(r.cassetteErrors,[1,2]);});
+test('Bộ đặc điểm chưa biết: cam, không tự suy ra quy tắc',()=>{const a=fixture();a.c.features[0].pattern='Không có trong cấu hình';assert.equal(compute(confirm(a)).status,'pending');});
+test('Thiếu đặc điểm không xác nhận CBGN được',()=>{const a=fixture();a.c.features[1].color='';assert.throws(()=>confirmC(a));});
+test('Một bao chọn hai lần bị phát hiện',()=>{const a=fixture();a.c.features[1]={...a.c.features[0]};assert.equal(compute(confirm(a)).duplicateBags,true);});
+test('Cơ cấu chưa biết không được kết luận',()=>{const a=confirm(fixture());a.configId='OTHER';assert.equal(compute(a).status,'pending');});
+test('Nguồn A sai vẫn đỏ khi B/C khớp với nhau',()=>{const a=fixture();a.amount++;const r=compute(confirm(a));assert.equal(r.status,'mismatch');assert.equal(r.b,r.c);});
+test('Nguồn A thiếu hoặc mã không phải DEMO giữ trạng thái thiếu dữ liệu',()=>{const a=confirm(fixture());a.amount=0;assert.equal(compute(a).status,'pending');a.amount=1;a.code='REAL-001';assert.equal(compute(a).status,'pending');});
+test('Không được xác nhận sau nạp nếu đang sai lệch hoặc thiếu dữ liệu',()=>{assert.throws(()=>completeATM(fixture()));const a=fixture();a.b.counts[0]++;confirm(a);assert.throws(()=>completeATM(a));});
+test('Máy khớp chưa hoàn tất cho đến bước sau nạp',()=>{const a=confirm(fixture());assert.deepEqual(metrics([a]),{total:1,completed:0,waiting:1,mismatch:0});completeATM(a);assert.equal(metrics([a]).completed,1);assert.throws(()=>completeATM(a));});
+test('Không xác nhận chồng lên lần đã xác nhận',()=>{const a=confirm(fixture());assert.throws(()=>confirmB(a));assert.throws(()=>confirmC(a));});
+test('Kiểm tra lại xóa nhập liệu, giữ lịch sử sai lệch độc lập',()=>{const a=fixture();a.b.counts[0]++;confirm(a);const s=makeSession('Test');s.atms=[a];const w={sessions:[s],events:[]};record(w,s,a,'mismatch');const original=structuredClone(w.events[0]);recheck(a);assert.equal(a.revision,2);assert.deepEqual(a.b.counts,[null,null,null,null]);assert.equal(a.c.confirmedAt,null);assert.equal(a.postLoad,null);assert.deepEqual(w.events[0],original);assert.equal(w.events[0].result.status,'mismatch');});
+test('JSON và CSV không lộ kết quả B/C trước cùng xác nhận',()=>{const a=fixture();confirmB(a);const s=makeSession('Test');s.atms=[a];const w={sessions:[s],events:[]};record(w,s,a,'ksv');const out=report(w);assert.equal(out.sessions[0].atms[0].result.b,undefined);assert.equal(out.history[0].evidence,null);assert.match(reportCSV(w),/Chưa mở/);});
+test('CSV chống công thức trong tên phiên và escape dấu nháy',()=>{assert.equal(csvCell('=1+1'),'"\'=1+1"');assert.equal(csvCell('a"b'),'"a""b"');assert.equal(csvCell(' @cmd'),'"\' @cmd"');});
+test('Nhiều ATM độc lập, không tự xác nhận hàng loạt',()=>{const a=confirm(fixture()),b=fixture(PROFILES[1]);assert.equal(b.b.confirmedAt,null);completeATM(a);assert.deepEqual(metrics([a,b]),{total:2,completed:1,waiting:1,mismatch:0});});
