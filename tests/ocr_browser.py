@@ -52,6 +52,10 @@ try:
         page.wait_for_function("document.querySelector('#ocr-progress').hidden",timeout=240000)
         assert page.locator('#ocr-result .ocr-good').count()==1, (page.locator('#ocr-status').inner_text(),page.locator('#ocr-text').input_value())
         assert page.locator('#ocr-result tbody tr').count()==3
+        assert page.locator('#ocr-result thead th').all_text_contents()==['Số máy (DEMO)','Số tiền (đ)']
+        assert page.locator('#ocr-result tbody tr').first.locator('td').first.inner_text()=='901'
+        assert page.locator('#ocr-result tfoot th').inner_text()=='TỔNG CỘNG'
+        assert page.locator('#ocr-result tfoot [data-ocr-total]').inner_text()=='270.000.000'
         assert not page.locator('#ocr-advanced').get_attribute('open')
         assert page.locator('#ocr-top').is_visible()
         assert '270.000.000' in page.locator('#ocr-result').inner_text()
