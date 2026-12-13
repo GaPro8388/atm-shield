@@ -11,11 +11,11 @@ export function parseAuthorization(raw){
  const totalMatch=t.match(new RegExp('tong\\s+tien\\s+di\\s+tiep\\s+quy\\s+cac\\s+may\\s+atm\\s+la\\s*:\\s*'+moneyToken+'\\s*(?:dong|vnd)'));
  const declaredCount=countMatch?integer(countMatch[1]):null,declaredTotal=totalMatch?integer(totalMatch[1]):null;
  const body=t.split(/tong\s+cac\s+loai\s+may\s+atm\s+can\s+tiep\s+quy/)[0];
- const groups=[...body.matchAll(/loai\s+may\s+([^:\n]+)\s*:/g)];if(!groups.length)warnings.push('Không tìm thấy nhóm cơ cấu.');
+ const groups=[...body.matchAll(/^[ \t]*[*•\-]?[ \t]*loai[ \t]+may[ \t]+([^:\n]+?)[ \t]*:?[ \t]*$/gm)];if(!groups.length)warnings.push('Không tìm thấy nhóm cơ cấu.');
  for(let i=0;i<groups.length;i++){
   const h=groups[i],v=amount(h[1]),block=body.slice(h.index+h[0].length,groups[i+1]?.index??body.length);
   const c=block.match(/tong\s+so\s*:\s*(\d+)\s*may/),sum=block.match(new RegExp('thanh\\s+tien\\s*:\\s*'+moneyToken+'\\s*(?:dong|vnd)'));
-  const list=block.match(/tiep\s+quy\s+cac\s+may\s+atm\s*:\s*([^\n]*(?:\n[ \t]*[0-9][0-9\s,;\-]*)?)/);
+  const list=block.match(/tiep\s+quy\s+cac\s+may\s+atm[ \t]*:?[ \t]*([^\n]*(?:\n[ \t]*[0-9][0-9 \t,;]*)*)/);
   const ids=(list?.[1]||'').trim();
   if(!c&&!sum&&!ids)continue;
   const label='Nhóm '+(i+1);const count=c?integer(c[1]):null,subtotal=sum?integer(sum[1]):null;
