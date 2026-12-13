@@ -20,11 +20,22 @@ export function parseAuthorization(raw){
   if(!c&&!sum&&!ids)continue;
   const label='Nhóm '+(i+1);const count=c?integer(c[1]):null,subtotal=sum?integer(sum[1]):null;
   if(!v){warnings.push(label+': số tiền mỗi máy không đọc được.');continue;}
-  if(!ids||!/^\d{1,12}(?:[\s,;]+\d{1,12})*$/.test(ids)){warnings.push(label+': danh sách mã máy thiếu hoặc có ký tự không chắc chắn.');continue;}
-  const codes=ids.split(/[\s,;]+/);if(count!==codes.length)warnings.push(label+': số máy không khớp danh sách.');if(subtotal!==v*codes.length)warnings.push(label+': thành tiền nhóm không khớp.');
+  if(!ids||!/^\d{1,12}(?:[\s,;]+\d{1,12})*$/.test(ids))warnings.push(label+': danh sách mã máy thiếu hoặc có ký tự không chắc chắn.');
+  const codes=ids.split(/[\s,;]+/).filter(x=>/^\d{1,12}$/.test(x));if(count!==codes.length)warnings.push(label+': số máy không khớp danh sách.');if(subtotal!==v*codes.length)warnings.push(label+': thành tiền nhóm không khớp.');
   for(const id of codes){const code='DEMO-'+id;if(seen.has(code))warnings.push('Mã máy trùng: '+code);seen.add(code);rows.push({code,amount:v});}
  }
  const computedTotal=rows.reduce((s,r)=>s+r.amount,0);if(!rows.length||rows.length>500)warnings.push('Danh sách phải có 1–500 máy.');
  if(declaredCount!==rows.length)warnings.push('Tổng số máy không khớp hoặc chưa đọc được.');if(declaredTotal!==computedTotal)warnings.push('Tổng tiền không khớp hoặc chưa đọc được.');
- return {rows,declaredCount,declaredTotal,computedTotal,warnings,ok:warnings.length===0};
+ return {rows,declaredCount,declaredTotal,computedTotal,warnings,demo:/\bdemo\b/.test(t),ok:warnings.length===0};
+}
+
+export function validateReview(rows,declaredCount,declaredTotal,demo){
+ const warnings=[],seen=new Set(),clean=[];
+ if(!demo)warnings.push('Chỉ sử dụng tài liệu giả lập có chữ DEMO.');
+ for(const r of rows){const code=String(r.code).trim().replace(/^DEMO-/,'');const value=integer(r.amount);if(!/^\d{1,12}$/.test(code)||!value){warnings.push('Có dòng thiếu mã ATM hoặc cơ cấu hợp lệ.');continue;}if(seen.has(code))warnings.push('Mã máy trùng.');seen.add(code);clean.push({code:'DEMO-'+code,amount:value});}
+ const total=clean.reduce((a,r)=>a+r.amount,0);
+ if(!clean.length||clean.length>500)warnings.push('Cần 1–500 máy.');
+ if(integer(declaredCount)!==clean.length)warnings.push('Tổng số máy chưa khớp giấy mẫu.');
+ if(integer(declaredTotal)!==total)warnings.push('Tổng tiền chưa khớp giấy mẫu.');
+ return {rows:clean,computedTotal:total,warnings,ok:warnings.length===0};
 }
