@@ -43,6 +43,33 @@ export function hasFieldPlan(atm) {
     Array.isArray(plan.counts) && plan.counts.length === 4 &&
     plan.counts.every((value,index) => value === profile.counts[index]));
 }
+
+// Optional local setup specifies denomination choices only, never expected counts.
+// Its immutable snapshot belongs to the ATM; later local edits do not rewrite it.
+const allowedDenominations = new Set([10000,20000,50000,100000,200000,500000]);
+export function normalizeCassetteSetup(value) {
+  if (value?.version !== 1 || !Array.isArray(value.options) || value.options.length !== 4 ||
+      !value.options.every(options => Array.isArray(options) && options.length > 0 && options.length <= 6 &&
+        new Set(options).size === options.length && options.every(n => allowedDenominations.has(n)))) {
+    throw Error('Cấu hình mệnh giá phải có bốn hộp với các lựa chọn VND hợp lệ.');
+  }
+  return { version:1, options:value.options.map(options => [...options]) };
+}
+export function hasFieldCassetteSetup(atm) {
+  if (hasFieldPlan(atm)) return true;
+  try { normalizeCassetteSetup(atm.cassetteSetup);return true; } catch { return false; }
+}
+export function getFieldDenominations(atm) {
+  if (hasFieldPlan(atm)) return [...atm.plan.denominations];
+  if (!hasFieldCassetteSetup(atm)) return [null,null,null,null];
+  return atm.cassetteSetup.options.map((options,index) =>
+    options.length === 1 ? options[0] : options.includes(atm.b?.denominations?.[index]) ? atm.b.denominations[index] : null);
+}
+export function hasFieldDenominations(atm) {
+  return hasFieldCassetteSetup(atm) && getFieldDenominations(atm).every(n => allowedDenominations.has(n));
+}
+const newB = setup => ({ counts:[null,null,null,null], confirmedAt:null,
+  ...(setup ? {denominations:setup.options.map(options => options.length === 1 ? options[0] : null)} : {}) });
 const started = atm => Boolean(atm.startedAt || atm.revision > 1 || atm.b?.confirmedAt || atm.c?.confirmedAt || atm.postLoad ||
   atm.c?.sackId || atm.b?.counts?.some(value => value !== null));
 
@@ -139,12 +166,15 @@ export function createFieldSession(workspace, options = {}) {
     if (sack && !code.startsWith('DEMO-')) throw Error('Không gán cấu hình minh họa cho mã ATM nhập từ ủy quyền.');
     const amount = parseAuthorizedAmount(row.amount ?? sack?.amount);
     if (sack && amount !== sack.amount) throw Error('Số tiền nguồn A khác cấu hình minh họa; bỏ cấu hình mẫu để nhập theo ủy quyền.');
+    if (sack && row.cassetteSetup) throw Error('Không trộn cấu hình cục bộ với bộ minh họa.');
+    const cassetteSetup = row.cassetteSetup ? normalizeCassetteSetup(row.cassetteSetup) : null;
     return {
       id: uid(), code, profileId: sack?.id || null, configId: sack ? CONFIG.id : null, amount,
       sourceMode: sack ? 'demo' : 'authorization',
       plan: sack ? { id: CONFIG.id + ':' + sack.id, version: 1, denominations: [...CONFIG.denominations], counts: [...sack.counts] } : null,
       pointId: null,
-      b: { counts: [null, null, null, null], confirmedAt: null },
+      ...(cassetteSetup ? {cassetteSetup} : {}),
+      b: newB(cassetteSetup),
       c: { sackId: null, confirmedAt: null },
       postLoad: null, revision: 1, startedAt: null
     };
@@ -206,11 +236,33 @@ export function updatePoint(workspace, sessionId, pointId, options = {}) {
 export function setCassetteCount(workspace, sessionId, atmId, index, value) {
   requireRole(workspace, 'ksv');
   const { atm } = allocatedATM(workspace, sessionId, atmId);
-  if (!hasFieldPlan(atm)) throw Error('Chưa cấu hình mệnh giá và cơ cấu bốn cassette cho nguồn A này.');
+  if (!hasFieldCassetteSetup(atm)) throw Error('Chưa cấu hình mệnh giá bốn cassette cho nguồn A này.');
   if (!Number.isInteger(index) || index < 0 || index > 3) throw Error('Cassette phải từ hộp 1 đến hộp 4.');
   if (value !== null && !countValid(value)) throw Error('Số tờ phải là số nguyên từ 0 đến 10.000; để trống khi chưa kiểm.');
   if (atm.b.confirmedAt || atm.postLoad) throw Error('KSV đã xác nhận; mở kiểm tra lại trước khi nhập mới.');
   atm.b.counts[index] = value;
+  if (value !== null) atm.startedAt ||= now();
+  return atm;
+}
+
+export function configureFieldCassettes(workspace, sessionId, atmId, setup) {
+  requireRole(workspace,'ksv');
+  const {session,atm} = allocatedATM(workspace,sessionId,atmId);
+  if (hasFieldPlan(atm) || atm.cassetteSetup || started(atm)) throw Error('Không đổi cấu hình máy đã có cấu hình hoặc đã bắt đầu kiểm soát.');
+  atm.cassetteSetup=normalizeCassetteSetup(setup);
+  atm.b=newB(atm.cassetteSetup);
+  addEvent(workspace,session,'cassette_setup_assigned',{atm,detail:'Áp dụng cấu hình mệnh giá cục bộ; chưa có số tờ chuẩn hoặc kết luận khớp.'});
+  return atm;
+}
+
+export function setCassetteDenomination(workspace, sessionId, atmId, index, value) {
+  requireRole(workspace,'ksv');
+  const {atm} = allocatedATM(workspace,sessionId,atmId);
+  if (hasFieldPlan(atm) || !hasFieldCassetteSetup(atm)) throw Error('Máy này không có lựa chọn mệnh giá cục bộ.');
+  if (!Number.isInteger(index) || index < 0 || index > 3) throw Error('Cassette phải từ hộp 1 đến hộp 4.');
+  if (value !== null && !atm.cassetteSetup.options[index].includes(value)) throw Error('Mệnh giá không thuộc cấu hình hộp này.');
+  if (atm.b.confirmedAt || atm.postLoad) throw Error('KSV đã xác nhận; mở kiểm tra lại trước khi đổi mệnh giá.');
+  atm.b.denominations[index]=value;
   if (value !== null) atm.startedAt ||= now();
   return atm;
 }
@@ -230,12 +282,13 @@ export function evaluateATM(atm) {
   const issues = [];
   const profile = sackFor(atm.profileId);
   const plan = atm.plan;
-  if (!hasFieldPlan(atm)) issues.push('Đã lưu số tiền nguồn A; chưa có cấu hình cassette và nhận diện tải được xác nhận cho cơ cấu này.');
+  if (!hasFieldPlan(atm)) issues.push('Đã lưu số tiền nguồn A; chưa có số tờ chuẩn từng hộp và đầy đủ quy ước nhận diện tải cho cơ cấu này.');
   if (!validCode(atm.code)) issues.push('Thiếu mã ATM hợp lệ.');
   try { parseAuthorizedAmount(atm.amount); } catch { issues.push('Số tiền nguồn A không hợp lệ.'); }
   if (!atm.b?.confirmedAt) issues.push('Chờ KSV xác nhận độc lập bốn cassette.');
   if (!atm.c?.confirmedAt) issues.push('Chờ CBGN xác nhận một tải cho máy này.');
   if (!Array.isArray(atm.b?.counts) || atm.b.counts.length !== 4 || !atm.b.counts.every(countValid)) issues.push('Chưa nhập đủ số tờ hợp lệ của bốn cassette.');
+  if (hasFieldCassetteSetup(atm) && !hasFieldDenominations(atm)) issues.push('Chưa chọn đủ mệnh giá cho bốn cassette.');
   const selected = sackFor(atm.c?.sackId);
   if (!selected) issues.push(atm.c?.sackId === 'unknown' ? 'Không xác định được tải; chưa thể kết luận khớp.' : 'Chưa chọn tải đang nạp cho máy này.');
   if (issues.length) return { status: started(atm) ? 'in_progress' : 'unstarted', issues, result: null };
@@ -262,12 +315,12 @@ export function confirmKSV(workspace, sessionId, atmId, options) {
   requireRole(workspace, 'ksv');
   requireAttestation(options);
   const { session, atm } = allocatedATM(workspace, sessionId, atmId);
-  if (!hasFieldPlan(atm)) throw Error('Chưa có cấu hình bốn cassette để KSV xác nhận.');
+  if (!hasFieldDenominations(atm)) throw Error('Chưa có đủ mệnh giá bốn cassette để KSV xác nhận.');
   if (atm.b.confirmedAt || atm.postLoad) throw Error('Máy này đã được KSV xác nhận.');
   if (atm.b.counts.length !== 4 || !atm.b.counts.every(countValid)) throw Error('Nhập riêng đủ bốn số tờ hợp lệ trước khi xác nhận.');
   atm.b.confirmedAt = now();
   atm.startedAt ||= atm.b.confirmedAt;
-  addEvent(workspace, session, 'ksv_confirmed', { atm, detail: 'KSV xác nhận độc lập từng cassette của máy này.' });
+  addEvent(workspace, session, 'ksv_confirmed', { atm, detail: 'KSV xác nhận độc lập từng cassette của máy này.', changes:{ksv:{counts:[...atm.b.counts],denominations:getFieldDenominations(atm)}} });
   recordOutcome(workspace, session, atm);
   return atm;
 }
@@ -305,7 +358,7 @@ export function recheckFieldATM(workspace, sessionId, atmId, reason) {
   if (!detail || detail.length > 200) throw Error('Nhập lý do kiểm tra lại từ 1 đến 200 ký tự.');
   if (!started(atm)) throw Error('Máy chưa bắt đầu kiểm soát, không cần mở lần kiểm tra lại.');
   addEvent(workspace, session, 'recheck', { atm, detail });
-  atm.b = { counts: [null, null, null, null], confirmedAt: null };
+  atm.b = newB(atm.cassetteSetup);
   atm.c = { sackId: null, confirmedAt: null };
   atm.postLoad = null;
   atm.revision += 1;

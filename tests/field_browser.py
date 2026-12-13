@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / '.qa' / 'field'
 OUT.mkdir(parents=True, exist_ok=True)
 SYNTHETIC_AMOUNTS = [123456789,234567891,345678912,456789123,567891234,678912345]
+SYNTHETIC_SETUP = {'version':1,'options':[[100000],[50000],[200000],[20000,10000]]}
 
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
@@ -17,7 +18,7 @@ class Handler(SimpleHTTPRequestHandler):
             # Synthetic values only: exercise the private-catalog UI without
             # reading ignored local files or publishing operational amounts.
             html = (ROOT/'field.html').read_text(encoding='utf-8')
-            catalog = json.dumps({'amounts': SYNTHETIC_AMOUNTS})
+            catalog = json.dumps({'amounts': SYNTHETIC_AMOUNTS, 'cassetteSetup':SYNTHETIC_SETUP})
             html = html.replace('</head>', f'<script type="application/json" id="field-local-presets">{catalog}</script></head>')
             body = html.encode('utf-8')
             self.send_response(200)
@@ -334,6 +335,51 @@ try:
         assert catalog_page.locator('[data-auth-structure] option').count() == 8
         assert catalog_page.locator('[data-auth-amount]').input_value() == ''
         flows.extend(['six-configured-structures-responsive-no-preselection','structure-selection-custom-entry-and-reconfirmation','configured-structures-persist-offline-without-invented-plans'])
+        catalog_page.get_by_role('button',name='Đóng',exact=True).click()
+        catalog_page.locator('[data-field-nav="points"]').click()
+        catalog_page.locator('[data-field-action="new-point"]').first.click()
+        for box in catalog_page.locator('[name="point-atm"]').all():
+            box.check()
+        catalog_page.get_by_role('button',name='Tạo điểm và phân bổ máy',exact=True).click()
+        catalog_page.wait_for_function('!document.querySelector("#field-dialog").open')
+        open_atm(catalog_page,'Điểm 01','990010');role(catalog_page,'ksv')
+        assert catalog_page.locator('[data-field-count]').count() == 4
+        assert catalog_page.locator('[data-field-denomination]').input_value() == ''
+        for i,n in enumerate([11,22,33,44]):
+            catalog_page.locator(f'#field-count-{i}').fill(str(n))
+        catalog_page.locator('#field-b-agree').check()
+        assert not catalog_page.locator('[data-field-form="ksv"]').evaluate('f=>f.checkValidity()')
+        assert catalog_page.locator('#field-line-3').inner_text() == '—'
+        catalog_page.locator('[data-field-denomination]').select_option('20000')
+        assert not catalog_page.locator('#field-b-agree').is_checked()
+        assert '9.680.000' in catalog_page.locator('#field-b-total').inner_text()
+        catalog_page.locator('[data-field-denomination]').select_option('10000')
+        assert '9.240.000' in catalog_page.locator('#field-b-total').inner_text()
+        for width in [320,390,768,1366]:
+            catalog_page.set_viewport_size({'width':width,'height':844});no_overflow(catalog_page)
+            assert catalog_page.locator('.cassette-table').evaluate('t=>t.scrollWidth<=t.clientWidth+2')
+        catalog_page.set_viewport_size({'width':390,'height':844})
+        screenshot(catalog_page,'synthetic-variable-denomination-390.png')
+        catalog_page.reload();catalog_page.wait_for_selector('.field-home-cards')
+        open_atm(catalog_page,'Điểm 01','990010')
+        assert catalog_page.locator('[data-field-denomination]').input_value() == '10000'
+        assert catalog_page.locator('#field-count-3').input_value() == '44'
+        catalog_page.locator('#field-b-agree').check()
+        catalog_page.locator('[data-field-form="ksv"] button[type="submit"]').click()
+        catalog_page.wait_for_selector('.field-confirmed')
+        assert catalog_page.locator('[data-field-denomination]').is_disabled()
+        assert catalog_page.locator('[data-field-result="pending"]').count() == 1
+        role(catalog_page,'cbgn')
+        assert catalog_page.locator('[data-field-form="post-load"]').count() == 0
+        role(catalog_page,'ksv');recheck(catalog_page)
+        assert catalog_page.locator('[data-field-denomination]').input_value() == ''
+        assert all(catalog_page.locator(f'#field-count-{i}').input_value() == '' for i in range(4))
+        saved_catalog=catalog_page.evaluate(READ_RECORD,'v2-field')['workspace']
+        confirmed=next(e for e in saved_catalog['events'] if e['type']=='ksv_confirmed')
+        assert confirmed['changes']['ksv']['denominations'] == [100000,50000,200000,10000]
+        catalog_page.locator('[data-field-action="step-atm"][data-step="1"]').click()
+        assert catalog_page.locator('[data-field-denomination]').input_value() == ''
+        flows.extend(['local-denominations-calculate-each-box-with-required-choice','variable-denomination-reload-offline-and-per-atm-isolation','ksv-confirmation-lock-and-recheck-retain-denomination-audit-without-green'])
         catalog_context.close()
         assert not errors, errors
         assert not external, external

@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs';
 import { stat, readFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normalizeCassetteSetup } from '../field-model.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const prefix = '/atm-shield/';
@@ -31,7 +32,9 @@ createServer(async (request, response) => {
       try {
         const presets = JSON.parse(await readFile(resolve(root,'.qa/authorization-presets.local.json'),'utf8'));
         const amounts = [...new Set((presets.amounts || []).filter(n => Number.isSafeInteger(n) && n > 0 && n <= 1e12))];
-        const json = JSON.stringify({ amounts }).replace(/</g,'\\u003c');
+        let cassetteSetup;
+        try { cassetteSetup=normalizeCassetteSetup(presets.cassetteSetup); } catch { /* Amounts alone remain valid. */ }
+        const json = JSON.stringify({ amounts, cassetteSetup }).replace(/</g,'\\u003c');
         html = html.replace('</head>',`<script type="application/json" id="field-local-presets">${json}</script></head>`);
       } catch { /* No local catalog is a valid public-demo state. */ }
       const body = Buffer.from(html);

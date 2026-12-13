@@ -1,11 +1,12 @@
-import { CONFIG } from './data.js';
 import { money } from './core.js';
 import {
-  SACKS, parseAuthorizedAmount, hasFieldPlan, createFieldWorkspace, createFieldSession, createPoint, updatePoint,
+  SACKS, parseAuthorizedAmount, hasFieldPlan, hasFieldCassetteSetup, getFieldDenominations,
+  normalizeCassetteSetup, configureFieldCassettes, setCassetteDenomination,
+  createFieldWorkspace, createFieldSession, createPoint, updatePoint,
   getFieldSession, getFieldATM, setCassetteCount, selectSack, confirmKSV,
   confirmCBGN, completeFieldATM, recheckFieldATM, evaluateATM,
   aggregatePoint, aggregateSession, closeFieldSession
-} from './field-model.js?v=source-a-3';
+} from './field-model.js?v=cassette-4';
 import { readFieldState, writeFieldState } from './field-store.js';
 
 const $ = selector => document.querySelector(selector);
@@ -19,9 +20,15 @@ const localAmounts = (() => {
     return [...new Set((value.amounts || []).filter(n => Number.isSafeInteger(n) && n > 0 && n <= 1e12))];
   } catch { return []; }
 })();
+const localCassetteSetup = (() => {
+  try {
+    const value=JSON.parse(document.querySelector('#field-local-presets')?.textContent || '{}');
+    return normalizeCassetteSetup(value.cassetteSetup);
+  } catch { return null; }
+})();
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
 const statusLabels = { unstarted:'Chưa thực hiện', in_progress:'Đang thực hiện', warning:'Có cảnh báo', mismatch:'Sai lệch', matched:'Đã khớp checklist', completed:'Hoàn thành' };
-const eventLabels = { session_created:'Tạo phiên', point_created:'Tạo điểm và phân bổ máy', point_updated:'Sửa phân bổ', ksv_confirmed:'KSV xác nhận', cbgn_confirmed:'CBGN xác nhận tải', matched:'Đối chiếu khớp', mismatch:'Sai lệch · dừng nạp', recheck:'Mở lần kiểm tra lại', completed:'Xác nhận sau nạp', session_closed:'Kết thúc phiên' };
+const eventLabels = { cassette_setup_assigned:'Áp dụng mệnh giá bốn hộp', session_created:'Tạo phiên', point_created:'Tạo điểm và phân bổ máy', point_updated:'Sửa phân bổ', ksv_confirmed:'KSV xác nhận', cbgn_confirmed:'CBGN xác nhận tải', matched:'Đối chiếu khớp', mismatch:'Sai lệch · dừng nạp', recheck:'Mở lần kiểm tra lại', completed:'Xác nhận sau nạp', session_closed:'Kết thúc phiên' };
 const roleLabels = { ksv:'KSV', cbgn:'CBGN', vault:'Trực kho' };
 const paths = {
   home:'m3 11 9-8 9 8 M5 10v11h14V10 M9 21v-7h6v7',
@@ -171,15 +178,26 @@ function resultView(a) {
 }
 
 function bTotal(a) {
-  return a.b.counts.every(value => Number.isInteger(value) && value >= 0 && value <= 10000)
-    ? money(a.b.counts.reduce((sum,value,i) => sum + value * CONFIG.denominations[i],0))
+  const denominations=getFieldDenominations(a);
+  return a.b.counts.every(value => Number.isInteger(value) && value >= 0 && value <= 10000) && denominations.every(Boolean)
+    ? money(a.b.counts.reduce((sum,value,i) => sum + value * denominations[i],0))
     : 'Chưa đủ bốn hộp';
 }
 
 function ksvView(a) {
-  if (!hasFieldPlan(a)) return `<section class="panel"><div class="role-heading"><strong>KSV · Bốn cassette</strong><span class="role-chip">NGUỒN B</span></div><div class="lock-note">${icon('lock')}Chưa có cấu hình mệnh giá và số tờ chuẩn của bốn cassette cho nguồn A này. Không sử dụng cơ cấu minh họa để thay thế.</div><p class="note">Nguồn A được giữ nguyên theo giấy ủy quyền. Cần cấu hình nghiệp vụ được xác nhận trước khi mở bước KSV.</p></section>`;
+  if (!hasFieldCassetteSetup(a)) return `<section class="panel"><div class="role-heading"><strong>KSV · Bốn cassette</strong><span class="role-chip">NGUỒN B</span></div><div class="lock-note">${icon('lock')}Chưa có cấu hình mệnh giá bốn cassette cho máy này.</div>${localCassetteSetup && !session().closedAt && !started(a) ? '<button class="button secondary full" data-field-action="configure-cassettes">Áp dụng cấu hình mệnh giá cục bộ</button>' : ''}<p class="note">Nguồn A được giữ nguyên theo giấy ủy quyền. Không tự dùng cơ cấu minh họa để thay thế.</p></section>`;
   const locked = Boolean(a.b.confirmedAt || session().closedAt);
-  return `<section class="panel"><div class="role-heading"><strong>KSV · Bốn cassette</strong><span class="role-chip">NGUỒN B</span></div><p class="note">Nhập số tờ đã kiểm soát của đúng máy đang mở. Mệnh giá lấy từ cấu hình minh họa.</p><form data-field-form="ksv"><div class="table-wrap"><table class="cassette-table"><thead><tr><th>Hộp</th><th>Mệnh giá</th><th>Số tờ</th><th>Thành tiền</th></tr></thead><tbody>${CONFIG.denominations.map((value,i) => `<tr><td>C${i+1}</td><td>${new Intl.NumberFormat('vi-VN').format(value)}</td><td><input id="field-count-${i}" data-field-count="${i}" aria-label="Số tờ cassette ${i+1}" inputmode="numeric" pattern="[0-9]+" maxlength="5" autocomplete="off" required value="${a.b.counts[i] ?? ''}" ${locked ? 'disabled' : ''}></td><td id="field-line-${i}">${a.b.counts[i] === null ? '—' : money(a.b.counts[i]*value)}</td></tr>`).join('')}</tbody></table></div><div class="field-b-total"><small>Tổng KSV nhập</small><strong id="field-b-total">${bTotal(a)}</strong></div>${locked ? `<div class="field-confirmed">${icon('check')}<div><strong>${a.b.confirmedAt ? 'KSV đã xác nhận riêng máy này' : 'Phiên đã kết thúc'}</strong><p>${a.b.confirmedAt ? dateTime(a.b.confirmedAt) : 'Chỉ xem dữ liệu lưu.'}</p></div></div>` : `<label class="check-label"><input id="field-b-agree" type="checkbox" required><span>Tôi đã kiểm soát độc lập đủ bốn cassette cho máy <strong>${esc(a.code)}</strong> tại <strong>${esc(point().name)}</strong>.</span></label><p id="field-form-error" class="form-error" role="alert"></p><button class="button success full" type="submit">Xác nhận KSV · ${esc(a.code)}</button>`}<p class="note" id="field-save-status">Đã lưu trên thiết bị</p></form></section>`;
+  const denominations=getFieldDenominations(a);
+  const denominationCell=(value,i)=>{
+    const choices=a.cassetteSetup?.options[i];
+    return choices?.length>1 ? `<select data-field-denomination="${i}" aria-label="Mệnh giá cassette ${i+1}" required ${locked?'disabled':''}><option value="">Chọn mệnh giá</option>${choices.map(n=>`<option value="${n}" ${value===n?'selected':''}>${new Intl.NumberFormat('vi-VN').format(n)}</option>`).join('')}</select>` : new Intl.NumberFormat('vi-VN').format(value);
+  };
+  return `<section class="panel"><div class="role-heading"><strong>KSV · Bốn cassette</strong><span class="role-chip">NGUỒN B</span></div>
+    <p class="note">Nhập số tờ đã kiểm soát của đúng máy đang mở. ${hasFieldPlan(a)?'Mệnh giá lấy từ cấu hình minh họa.':'Chọn mệnh giá hộp có nhiều lựa chọn theo cassette thực tế; không suy ra từ tổng tiền ủy quyền.'}</p>
+    ${!hasFieldPlan(a)?'<div class="lock-note">Chưa có số tờ chuẩn từng hộp và đầy đủ cấu hình tải. Có thể lưu xác nhận KSV; chưa kết luận cơ cấu khớp hoặc hoàn thành máy.</div>':''}
+    <form data-field-form="ksv"><div class="table-wrap"><table class="cassette-table"><thead><tr><th>Hộp</th><th>Mệnh giá</th><th>Số tờ</th><th>Thành tiền</th></tr></thead><tbody>${denominations.map((value,i)=>`<tr><td>C${i+1}</td><td>${denominationCell(value,i)}</td><td><input id="field-count-${i}" data-field-count="${i}" aria-label="Số tờ cassette ${i+1}" inputmode="numeric" pattern="[0-9]+" maxlength="5" autocomplete="off" required value="${a.b.counts[i] ?? ''}" ${locked?'disabled':''}></td><td id="field-line-${i}">${a.b.counts[i]===null||!value?'—':money(a.b.counts[i]*value)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="field-b-total"><small>Tổng KSV nhập</small><strong id="field-b-total">${bTotal(a)}</strong></div>
+    ${locked?`<div class="field-confirmed">${icon('check')}<div><strong>${a.b.confirmedAt?'KSV đã xác nhận riêng máy này':'Phiên đã kết thúc'}</strong><p>${a.b.confirmedAt?dateTime(a.b.confirmedAt):'Chỉ xem dữ liệu lưu.'}</p></div></div>`:`<label class="check-label"><input id="field-b-agree" type="checkbox" required><span>Tôi đã kiểm soát độc lập đủ bốn cassette cho máy <strong>${esc(a.code)}</strong> tại <strong>${esc(point().name)}</strong>.</span></label><p id="field-form-error" class="form-error" role="alert"></p><button class="button success full" type="submit">Xác nhận KSV · ${esc(a.code)}</button>`}<p class="note" id="field-save-status">Đã lưu trên thiết bị</p></form></section>`;
 }
 
 function cbgnView(a) {
@@ -293,7 +311,7 @@ function newSessionDialog() {
   $('#field-session-form').onsubmit=async event=>{
     event.preventDefault();const form=event.currentTarget;
     try {
-      const authorization=[...$('#field-auth-rows').rows].map(row=>({code:row.querySelector('[data-auth-code]').value.trim(),amount:parseAuthorizedAmount(row.querySelector('[data-auth-amount]').value),profileId:row.dataset.profileId||null}));
+      const authorization=[...$('#field-auth-rows').rows].map(row=>({code:row.querySelector('[data-auth-code]').value.trim(),amount:parseAuthorizedAmount(row.querySelector('[data-auth-amount]').value),profileId:row.dataset.profileId||null,...(!row.dataset.profileId && localCassetteSetup ? {cassetteSetup:localCassetteSetup} : {})}));
       const options={name:form.elements.name.value,groupId:form.elements.group.value,day:form.elements.day.value,shift:form.elements.shift.value,authorization};
       createFieldSession(structuredClone(state),options);
       if(await mutate(()=>{createFieldSession(state,options);screen='points';pointId=null;atmId=null;}))dialog.close();
@@ -331,7 +349,9 @@ function bind() {
       try {
         setCassetteCount(state,session().id,atm().id,index,value);
         input.setCustomValidity('');
-        $('#field-line-'+index).textContent = value === null ? '—' : money(value*CONFIG.denominations[index]);
+        const denomination=getFieldDenominations(atm())[index];
+        $('#field-line-'+index).textContent = value === null || !denomination ? '—' : money(value*denomination);
+        if ($('#field-b-agree')) $('#field-b-agree').checked=false;
         $('#field-b-total').textContent = bTotal(atm());
         if ($('#field-form-error')) $('#field-form-error').textContent = '';
         persist().catch(() => {});
@@ -341,9 +361,18 @@ function bind() {
         setCassetteCount(state,session().id,atm().id,index,null);
         persist().catch(() => {});
         input.setCustomValidity(error.message);
+        $('#field-line-'+index).textContent = '—';
+        if ($('#field-b-agree')) $('#field-b-agree').checked=false;
         $('#field-b-total').textContent = 'Kiểm tra số tờ';
         if ($('#field-form-error')) $('#field-form-error').textContent = error.message;
       }
+    };
+  });
+  main.querySelectorAll('[data-field-denomination]').forEach(input=>{
+    input.onchange=async()=>{
+      if(busy)return;
+      try { await mutate(()=>setCassetteDenomination(state,session().id,atm().id,Number(input.dataset.fieldDenomination),input.value?Number(input.value):null)); }
+      catch(error){toast(error.message);}
     };
   });
   main.querySelectorAll('[name="field-sack"]').forEach(input => {
@@ -380,6 +409,10 @@ document.addEventListener('click',async event => {
   const action = button.dataset.fieldAction;
   if (action === 'close-dialog') { dialog.close();return; }
   if (action === 'new-session') newSessionDialog();
+  else if(action==='configure-cassettes' && localCassetteSetup) {
+    try { await mutate(()=>configureFieldCassettes(state,session().id,atm().id,localCassetteSetup)); }
+    catch(error){toast(error.message);}
+  }
   else if (action === 'new-point') pointDialog();
   else if (action === 'edit-point') pointDialog(button.dataset.id);
   else if (action === 'points') go('points');
@@ -422,9 +455,9 @@ async function checkOfflineReady() {
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-source-a-3') {
+  if (cacheName === 'atm-shield-demo-v2-cassette-4') {
     const cache = await caches.open(cacheName);
-    const assets = ['field.html','field-app.js?v=source-a-3','field-model.js?v=source-a-3','field-store.js','field.css?v=source-a-3','styles.css','data.js','core.js'];
+    const assets = ['field.html','field-app.js?v=cassette-4','field-model.js?v=cassette-4','field-store.js','field.css?v=cassette-4','styles.css','data.js','core.js'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);
   }
   network();
