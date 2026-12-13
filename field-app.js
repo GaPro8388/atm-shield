@@ -6,7 +6,7 @@ import {
   getFieldSession, getFieldATM, setCassetteCount, selectSack, confirmKSV,
   confirmCBGN, completeFieldATM, recheckFieldATM, evaluateATM,
   aggregatePoint, aggregateSession, closeFieldSession
-} from './field-model.js?v=cassette-4';
+} from './field-model.js?v=cassette-5';
 import { readFieldState, writeFieldState } from './field-store.js';
 
 const $ = selector => document.querySelector(selector);
@@ -369,10 +369,18 @@ function bind() {
     };
   });
   main.querySelectorAll('[data-field-denomination]').forEach(input=>{
-    input.onchange=async()=>{
+    input.onchange=()=>{
       if(busy)return;
-      try { await mutate(()=>setCassetteDenomination(state,session().id,atm().id,Number(input.dataset.fieldDenomination),input.value?Number(input.value):null)); }
-      catch(error){toast(error.message);}
+      const index=Number(input.dataset.fieldDenomination);
+      try {
+        setCassetteDenomination(state,session().id,atm().id,index,input.value?Number(input.value):null);
+        if($('#field-b-agree'))$('#field-b-agree').checked=false;
+        const denomination=getFieldDenominations(atm())[index], count=atm().b.counts[index];
+        $('#field-line-'+index).textContent=count===null||!denomination?'—':money(count*denomination);
+        $('#field-b-total').textContent=bTotal(atm());
+        if($('#field-form-error'))$('#field-form-error').textContent='';
+        persist().catch(()=>{});
+      } catch(error){input.value=getFieldDenominations(atm())[index]||'';toast(error.message);}
     };
   });
   main.querySelectorAll('[name="field-sack"]').forEach(input => {
@@ -455,9 +463,9 @@ async function checkOfflineReady() {
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-cassette-4') {
+  if (cacheName === 'atm-shield-demo-v2-cassette-5') {
     const cache = await caches.open(cacheName);
-    const assets = ['field.html','field-app.js?v=cassette-4','field-model.js?v=cassette-4','field-store.js','field.css?v=cassette-4','styles.css','data.js','core.js'];
+    const assets = ['field.html','field-app.js?v=cassette-5','field-model.js?v=cassette-5','field-store.js','field.css?v=cassette-5','styles.css','data.js','core.js'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);
   }
   network();
