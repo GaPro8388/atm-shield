@@ -83,6 +83,7 @@
 .field-form-grid .span-two { grid-column:1/-1; }
 .field-auth-table input,.field-auth-table select { width:100%; min-width:0; font-size:12px; padding:9px 7px; }
 .field-auth-table { table-layout:fixed; }
+.field-auth-table [data-auth-structure] { margin-bottom:7px; }
 .field-auth-table th:nth-child(1) { width:36%; }
 .field-auth-table th:nth-child(2) { width:54%; }
 .field-auth-table th:last-child { width:10%; }

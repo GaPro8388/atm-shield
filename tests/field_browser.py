@@ -9,9 +9,23 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / '.qa' / 'field'
 OUT.mkdir(parents=True, exist_ok=True)
+SYNTHETIC_AMOUNTS = [123456789,234567891,345678912,456789123,567891234,678912345]
 
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
+        if self.path == '/atm-shield/field.html?test_catalog=1':
+            # Synthetic values only: exercise the private-catalog UI without
+            # reading ignored local files or publishing operational amounts.
+            html = (ROOT/'field.html').read_text(encoding='utf-8')
+            catalog = json.dumps({'amounts': SYNTHETIC_AMOUNTS})
+            html = html.replace('</head>', f'<script type="application/json" id="field-local-presets">{catalog}</script></head>')
+            body = html.encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if not self.path.startswith('/atm-shield/'):
             self.send_error(404)
             return
@@ -274,6 +288,53 @@ try:
         assert next(s for s in stored['sessions'] if s['id'] == current['id'])['atms'][0]['amount'] == 123456789
         assert page.evaluate(READ_RECORD, 'main') == legacy
         flows.extend(['source-a-free-entry-exact-grouped-amounts','demo-button-does-not-overwrite-authorization','missing-approved-config-never-uses-demo-cassette-or-sack','manual-source-a-offline-reload'])
+        # A separate browser workspace receives a six-entry synthetic catalog.
+        catalog_context = browser.new_context(viewport={'width':390,'height':844}, service_workers='allow', is_mobile=True, has_touch=True)
+        catalog_page = catalog_context.new_page()
+        catalog_page.on('pageerror', lambda error: errors.append(str(error)))
+        catalog_page.on('console', lambda message: errors.append(message.text) if message.type == 'error' else None)
+        catalog_page.on('request', lambda request: external.append(request.url) if request.url.startswith(('http://','https://')) and not request.url.startswith(BASE) else None)
+        catalog_page.goto(BASE+'field.html?test_catalog=1')
+        catalog_page.wait_for_function("document.querySelector('#field-network').textContent==='Offline sẵn sàng'")
+        # Refresh after worker installation so the catalog entry is cached for navigation.
+        catalog_page.reload();catalog_page.wait_for_selector('.field-home-cards')
+        catalog_page.get_by_role('button', name='Tạo phiên tiếp quỹ', exact=True).click()
+        assert catalog_page.locator('[data-auth-structure]').input_value() == ''
+        assert catalog_page.locator('[data-auth-amount]').input_value() == ''
+        options = catalog_page.locator('[data-auth-structure] option').evaluate_all('nodes=>nodes.map(n=>n.value).filter(v=>v && v!=="custom")')
+        assert options == list(map(str,SYNTHETIC_AMOUNTS))
+        for index, amount in enumerate(SYNTHETIC_AMOUNTS):
+            if index:
+                catalog_page.get_by_role('button', name='+ Thêm máy', exact=True).click()
+            catalog_page.locator('[data-auth-code]').nth(index).fill(str(990010+index))
+            catalog_page.locator('[data-auth-structure]').nth(index).select_option(str(amount))
+        assert str(sum(SYNTHETIC_AMOUNTS)) == ''.join(c for c in catalog_page.locator('#field-auth-total').inner_text().split(':')[-1] if c.isdigit())
+        for width in [320,390,768,1366]:
+            catalog_page.set_viewport_size({'width':width,'height':844})
+            no_overflow(catalog_page)
+            assert catalog_page.locator('#field-dialog').evaluate('d=>d.scrollWidth<=d.clientWidth+2')
+        catalog_page.set_viewport_size({'width':390,'height':844})
+        screenshot(catalog_page, 'synthetic-six-structures-390.png')
+        catalog_page.locator('#field-a-agree').check()
+        catalog_page.locator('[data-auth-structure]').first.select_option('custom')
+        assert not catalog_page.locator('#field-a-agree').is_checked()
+        assert catalog_page.locator('[data-auth-amount]').first.input_value() == ''
+        catalog_page.locator('[data-auth-amount]').first.fill('111.222.333')
+        assert catalog_page.locator('[data-auth-structure]').first.input_value() == 'custom'
+        catalog_page.locator('[data-auth-structure]').first.select_option(str(SYNTHETIC_AMOUNTS[0]))
+        catalog_page.locator('#field-a-agree').check()
+        catalog_page.get_by_role('button', name='Xác nhận & tạo phiên', exact=True).click()
+        catalog_page.wait_for_function('!document.querySelector("#field-dialog").open')
+        catalog_context.set_offline(True)
+        catalog_page.reload();catalog_page.wait_for_selector('.field-home-cards')
+        catalog_record = catalog_page.evaluate(READ_RECORD, 'v2-field')['workspace']
+        assert [a['amount'] for a in catalog_record['sessions'][0]['atms']] == SYNTHETIC_AMOUNTS
+        assert all(a['plan'] is None for a in catalog_record['sessions'][0]['atms'])
+        catalog_page.get_by_role('button', name='Tạo phiên tiếp quỹ', exact=True).click()
+        assert catalog_page.locator('[data-auth-structure] option').count() == 8
+        assert catalog_page.locator('[data-auth-amount]').input_value() == ''
+        flows.extend(['six-configured-structures-responsive-no-preselection','structure-selection-custom-entry-and-reconfirmation','configured-structures-persist-offline-without-invented-plans'])
+        catalog_context.close()
         assert not errors, errors
         assert not external, external
         browser.close()

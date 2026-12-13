@@ -5,7 +5,7 @@ import {
   getFieldSession, getFieldATM, setCassetteCount, selectSack, confirmKSV,
   confirmCBGN, completeFieldATM, recheckFieldATM, evaluateATM,
   aggregatePoint, aggregateSession, closeFieldSession
-} from './field-model.js?v=source-a-2';
+} from './field-model.js?v=source-a-3';
 import { readFieldState, writeFieldState } from './field-store.js';
 
 const $ = selector => document.querySelector(selector);
@@ -245,8 +245,7 @@ function newSessionDialog() {
     <label class="form-field">Ngày làm việc<input name="day" type="date" value="${today()}" required></label>
     <label class="form-field">Buổi<select name="shift"><option value="am">Phiên sáng</option><option value="pm">Phiên chiều</option></select></label></div>
     <p class="note">Nguồn A: nhập đúng số tiền <strong>cho từng máy</strong> trên giấy ủy quyền. Không nhập thành tiền của cả nhóm vào một máy. Dữ liệu nhập chỉ lưu trên thiết bị này.</p>
-    ${localAmounts.length ? '<p class="note">Gợi ý số tiền lấy từ danh mục cục bộ trên máy này.</p>' : ''}
-    <datalist id="field-authorized-amounts">${localAmounts.map(n=>`<option value="${new Intl.NumberFormat('vi-VN').format(n)}"></option>`).join('')}</datalist>
+    ${localAmounts.length ? `<p class="note">Có ${localAmounts.length} cơ cấu tổng tiền từ giấy ủy quyền trong danh mục riêng trên máy này. Chọn cho từng ATM; một tải chứa bốn cassette. Chưa có bảng mệnh giá và số tờ từng hộp thì chưa thể kết luận khớp.</p>` : ''}
     <div class="table-wrap"><table class="field-auth-table"><thead><tr><th>Mã ATM</th><th>Số tiền ủy quyền (VND)</th><th></th></tr></thead><tbody id="field-auth-rows"></tbody><tfoot><tr><th colspan="3" id="field-auth-total">Chưa có số tiền</th></tr></tfoot></table></div>
     <div class="actions"><button class="button secondary small" type="button" id="field-add-auth">+ Thêm máy</button><button class="button secondary small" type="button" id="field-demo-auth">Nạp dữ liệu minh họa</button></div>
     <label class="check-label"><input id="field-a-agree" type="checkbox" required><span>Tôi đã đối chiếu từng mã ATM và số tiền với giấy ủy quyền. Hai vai vẫn phải kiểm soát riêng từng máy.</span></label>
@@ -265,9 +264,22 @@ function newSessionDialog() {
   const addRow = (sample=null) => {
     const row=document.createElement('tr');counter++;
     if(sample)row.dataset.profileId=sample.id;
-    row.innerHTML=`<td><input aria-label="Mã ATM ${counter}" data-auth-code value="${sample ? 'DEMO-ATM-'+String(counter).padStart(3,'0') : ''}" placeholder="Mã máy trên giấy" required pattern="(?:DEMO-(?:[A-Z0-9]|-){1,24}|[0-9]{1,12})" maxlength="29"></td><td><input data-auth-amount aria-label="Số tiền ủy quyền máy ${counter}" inputmode="numeric" autocomplete="off" list="field-authorized-amounts" placeholder="Nhập theo ủy quyền" value="${sample ? new Intl.NumberFormat('vi-VN').format(sample.amount) : ''}" required maxlength="22"></td><td><button class="icon-button" type="button" aria-label="Bỏ máy khỏi ủy quyền">×</button></td>`;
+    row.innerHTML=`<td><input aria-label="Mã ATM ${counter}" data-auth-code value="${sample ? 'DEMO-ATM-'+String(counter).padStart(3,'0') : ''}" placeholder="Mã máy trên giấy" required pattern="(?:DEMO-(?:[A-Z0-9]|-){1,24}|[0-9]{1,12})" maxlength="29"></td><td>${localAmounts.length ? `<select data-auth-structure aria-label="Cơ cấu tiền máy ${counter}"><option value="">Chọn cơ cấu theo ủy quyền</option>${localAmounts.map(n=>`<option value="${n}">${money(n)} / máy</option>`).join('')}<option value="custom">Số tiền khác — nhập bên dưới</option></select>` : ''}<input data-auth-amount aria-label="Số tiền ủy quyền máy ${counter}" inputmode="numeric" autocomplete="off" placeholder="Nhập theo ủy quyền" value="${sample ? new Intl.NumberFormat('vi-VN').format(sample.amount) : ''}" required maxlength="22"></td><td><button class="icon-button" type="button" aria-label="Bỏ máy khỏi ủy quyền">×</button></td>`;
     const code=row.querySelector('[data-auth-code]'), amount=row.querySelector('[data-auth-amount]');
-    amount.oninput=()=>{delete row.dataset.profileId;updateTotal();};
+    const structure=row.querySelector('[data-auth-structure]');
+    const syncStructure=()=>{
+      if (!structure) return;
+      let n;try { n=parseAuthorizedAmount(amount.value); } catch { /* Incomplete manual entry. */ }
+      structure.value=localAmounts.includes(n) ? String(n) : amount.value ? 'custom' : '';
+    };
+    amount.oninput=()=>{delete row.dataset.profileId;syncStructure();updateTotal();};
+    if (structure) structure.onchange=()=>{
+      delete row.dataset.profileId;
+      amount.value=localAmounts.includes(Number(structure.value)) ? new Intl.NumberFormat('vi-VN').format(Number(structure.value)) : '';
+      updateTotal();
+      if(structure.value==='custom')amount.focus();
+    };
+    syncStructure();
     code.oninput=()=>{if(!code.value.startsWith('DEMO-'))delete row.dataset.profileId;$('#field-a-agree').checked=false;};
     row.querySelector('button').onclick=()=>{row.remove();updateTotal();};
     $('#field-auth-rows').append(row);updateTotal();
@@ -410,9 +422,9 @@ async function checkOfflineReady() {
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-source-a-2') {
+  if (cacheName === 'atm-shield-demo-v2-source-a-3') {
     const cache = await caches.open(cacheName);
-    const assets = ['field.html','field-app.js?v=source-a-2','field-model.js?v=source-a-2','field-store.js','field.css?v=source-a-2','styles.css','data.js','core.js'];
+    const assets = ['field.html','field-app.js?v=source-a-3','field-model.js?v=source-a-3','field-store.js','field.css?v=source-a-3','styles.css','data.js','core.js'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);
   }
   network();
