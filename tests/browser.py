@@ -122,7 +122,7 @@ try:
         assert page.locator('[data-stat="completed"]').inner_text()=='01'
         page.locator('[data-action="new-session"]').click();page.locator('[name="name"]').fill('Phiên tạo khi offline')
         page.locator('[name="demo"]').uncheck();page.get_by_role('button',name='Tạo phiên DEMO',exact=True).click()
-        page.wait_for_selector('#session-picker');assert page.locator('#session-picker option:checked').inner_text()=='Phiên tạo khi offline'
+        page.wait_for_function("document.querySelector('#session-picker option:checked')?.textContent === 'Phiên tạo khi offline'");assert page.locator('#session-picker option:checked').inner_text()=='Phiên tạo khi offline'
         page.reload();page.wait_for_selector('.feature-grid');assert page.locator('#session-picker option:checked').inner_text()=='Phiên tạo khi offline'
         page.screenshot(path=str(OUT/'offline-390.png'),full_page=True)
         flows.extend(['offline-reload-cached-app','offline-create-session-and-persist'])
