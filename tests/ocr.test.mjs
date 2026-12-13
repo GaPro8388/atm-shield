@@ -11,3 +11,6 @@ test('billions and millions',()=>{const r=parse(SAMPLE.replace('91 triệu','1 t
 test('no rows',()=>assert.equal(parse('DEMO').ok,false));
 test('line wrap',()=>assert.equal(parse(SAMPLE.replace('901 902','901\n902')).ok,true));
 test('empty group allowed',()=>assert.equal(parse(SAMPLE.replace('Tổng các loại','Loại máy 12 triệu đồng:\nTổng số: máy. Thành tiền: đồng.\nTiếp quỹ các máy ATM:\nTổng các loại')).ok,true));
+
+test('headings missing colons and wrapped ids',()=>{const r=parse(SAMPLE.replace('Loại máy 91 triệu đồng:','* Loại máy 91 triệu đồng').replace('Tiếp quỹ các máy ATM: 901 902','Tiếp quỹ các máy ATM\n901\n902'));assert.equal(r.ok,true);assert.equal(r.rows.length,3);});
+test('unrelated header and footer ignored',()=>{const r=parse('Đơn vị giả lập\n'+SAMPLE+'\nKý tên mẫu\n12345');assert.equal(r.ok,true);assert.equal(r.rows.length,3);});
