@@ -54,6 +54,8 @@ try:
         page.wait_for_function("document.querySelector('#ocr-progress').hidden",timeout=240000)
         assert page.locator('#ocr-result .ocr-good').count()==1, page.locator('#ocr-result').inner_text()
         assert page.locator('#ocr-result tbody tr').count()==8
+        assert page.locator('#ocr-result tfoot th').inner_text()=='TỔNG CỘNG'
+        assert page.locator('#ocr-result tfoot [data-ocr-total]').inner_text()=='516.000.000'
         assert page.locator('#ocr-import').is_disabled()
         page.locator('#ocr-agree').check()
         page.locator('#ocr-import').click()
