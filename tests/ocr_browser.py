@@ -28,6 +28,8 @@ try:
         page.locator('#ocr-demo').click()
         assert page.locator('#ocr-result .ocr-good').count()==1
         assert page.locator('#ocr-import').is_disabled()
+        assert not page.locator('#ocr-advanced').get_attribute('open')
+        page.locator('#ocr-advanced summary').click()
         text=page.locator('#ocr-text').input_value()
         page.locator('#ocr-text').fill(text.replace('270.000.000','271.000.000'))
         page.locator('#ocr-check').click()
@@ -39,6 +41,8 @@ try:
         page.wait_for_function("document.querySelector('#ocr-progress').hidden",timeout=240000)
         assert page.locator('#ocr-result .ocr-good').count()==1, (page.locator('#ocr-status').inner_text(),page.locator('#ocr-text').input_value())
         assert page.locator('#ocr-result tbody tr').count()==3
+        assert not page.locator('#ocr-advanced').get_attribute('open')
+        assert page.locator('#ocr-top').is_visible()
         assert '270.000.000' in page.locator('#ocr-result').inner_text()
         assert page.locator('#ocr-import').is_disabled()
         page.locator('#ocr-agree').check()
