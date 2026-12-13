@@ -19,8 +19,7 @@ try:
         page.goto(base)
         page.add_script_tag(url=base+'vendor/ocr/tesseract.min.js')
         report=page.evaluate("""async()=>{
-          const {fixtureCanvas,fixtureFields,readTemplate}=await import('./document-engine.js');
-          const {parseAuthorization}=await import('./ocr-parser.js');
+          const {fixtureCanvas,fixtureFields,readTemplate,parseRegions}=await import('./document-engine.js');
           const worker=await Tesseract.createWorker('eng',1,{workerPath:new URL('vendor/ocr/worker.min.js',location.href).href,corePath:new URL('vendor/ocr/core/',location.href).href,langPath:new URL('vendor/ocr/lang/',location.href).href,workerBlobURL:false});
           const read=async(c,mode)=>{await worker.setParameters({tessedit_pageseg_mode:mode});return (await worker.recognize(c)).data;};
           const truth=fixtureFields(),out=[];
@@ -29,8 +28,15 @@ try:
             for(const variant of ['clean','dim','blur','tilt']){
               const c=fixtureCanvas(variant);
               const raw=await read(c,'6');
-              // Legacy whole-page parser is not a parser for the experimental ROI layout.
-              const old=parseAuthorization(raw.text);
+              // Same fixture and same validator for page OCR versus cropped OCR.
+              const t=raw.text.trim().toUpperCase(), marker=t.split('\\n').find(l=>l.includes('SHIELD ROI DEMO'))||'';
+              const heads=[...t.matchAll(/^CO CAU\\s*:\\s*([^\\n]+)/gm)];
+              const groups=heads.map((m,i)=>{
+                const body=t.slice(m.index,heads[i+1]?.index??t.length);
+                return {header:m[0],count:body.match(/^SO MAY\\s*:\\s*\\d+/m)?.[0]||'',subtotal:body.match(/THANH TIEN\\s*:\\s*[0-9.,]+/)?.[0]||'',ids:body.match(/^MA ATM\\s*:\\s*[^\\n]+/m)?.[0]||''};
+              });
+              const totals=t.split('\\n').filter(l=>/^TONG (SO MAY|TIEN)\\s*:/.test(l)).join('\\n');
+              const old=parseRegions({marker,groups,totals});
               const next=await readTemplate(c,read);
               out.push({variant,legacy:{accepted:old.ok,exact:exact(old)},roi:{accepted:next.ok,exact:exact(next),count:next.rows.length,warnings:next.warnings}});
             }
