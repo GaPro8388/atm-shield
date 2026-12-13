@@ -1,5 +1,5 @@
-const CACHE='atm-shield-demo-v1.1.2';
-const ASSETS=['./','./index.html','./styles.css','./data.js','./core.js','./db.js','./app.js?v=112','./ocr-parser.js?v=112','./ocr-ui.js?v=112','./ocr.css?v=112','./icon.svg','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
+const CACHE='atm-shield-demo-v1.2.0';
+const ASSETS=['./','./index.html','./styles.css','./data.js','./core.js','./db.js','./app.js?v=120','./ocr-parser.js?v=120','./ocr-ui.js?v=120','./document-engine.js?v=120','./ocr.css?v=120','./icon.svg','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS))));
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('atm-shield-demo-')&&key!==CACHE).map(key=>caches.delete(key)))),self.clients.claim()])));
 self.addEventListener('message',event=>{if(event.data==='SKIP_WAITING')self.skipWaiting();});
