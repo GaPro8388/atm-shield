@@ -10,3 +10,13 @@ Mỗi trình duyệt lưu dữ liệu riêng. Chuyển vai chỉ là mô phỏng
 Chạy `npm install --ignore-scripts` rồi `npm run prepare:ocr` trước khi dùng máy chủ tĩnh. OCR xử lý ảnh trên thiết bị; tài nguyên OCR được phục vụ cùng nguồn, tải lần đầu cần mạng. Chỉ dùng giấy giả lập có chữ DEMO. Có thể tạo ảnh mẫu trực tiếp trong bộ quét. Soát từng mã, số tiền và tổng cộng trước khi tạo phiên. Không lưu ảnh hoặc văn bản OCR gốc vào IndexedDB. Chưa nghiệm thu trên thiết bị thật.
 
 V1.1.1: chọn vùng ảnh, tăng tương phản cục bộ, thử lại chế độ nhận diện bố cục khác nếu kết quả chưa hợp lệ. Ưu tiên bảng mã máy/cơ cấu; văn bản OCR đặt trong mục chỉnh lỗi. Không nới điều kiện xác nhận dữ liệu giả lập và tổng tiền.
+
+V1.1.2: phiên bản tài nguyên tĩnh chống cache cũ; OCR thử thêm bố cục, giữ ứng viên số rõ ràng nhưng không đoán ký tự. Với tài liệu DEMO, có thể chỉnh bảng trực tiếp và nhập lại tổng từ giấy gốc, bắt buộc xác nhận riêng. Không dùng tài liệu thật.
+
+## V3 — Document Engine (thử nghiệm V1.2, Issue #4)
+- Nhận dạng theo vùng của **mẫu giả lập SHIELD ROI DEMO**, không phải mẫu giấy ngân hàng. Đọc độc lập mã, cơ cấu, số máy và thành tiền mỗi nhóm, cùng hai dòng tổng. Không tự điền số thiếu.
+- `tests/document_benchmark.py` so sánh OCR cả trang và OCR theo vùng trên cùng ảnh tổng hợp; ghi tỷ lệ đọc thành công và đối chiếu từng cặp với đáp án. Không lấy kết quả ảnh tổng hợp làm nghiệm thu thực địa.
+- Hạn chế: tọa độ cố định chỉ hợp với mẫu thử; chưa hiệu chỉnh phối cảnh tự động, chưa benchmark engine OCR khác, chưa kiểm tra camera iOS/Android. Hai tổng khớp không chứng minh các mã máy đúng; yêu cầu đối chiếu từng dòng.
+- Không đưa dữ liệu nghiệp vụ thật vào repo công khai; không gửi ảnh ra ngoài. Chưa được dùng vận hành.
+
+Kết quả quét: bảng đúng hai cột Số máy và Số tiền (đ), mỗi máy một dòng; hàng cuối TỔNG CỘNG là tổng tính từ các dòng. Số máy nhận diện và hai tổng đọc từ giấy được đối chiếu riêng, không cho tạo checklist nếu thiếu hoặc lệch. Giữ tiền tố DEMO ở dữ liệu lưu, bỏ tiền tố trong bảng hiển thị.
