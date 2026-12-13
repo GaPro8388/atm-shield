@@ -1,16 +1,24 @@
 import { CONFIG } from './data.js';
 import { money } from './core.js';
 import {
-  SACKS, createFieldWorkspace, createFieldSession, createPoint, updatePoint,
+  SACKS, parseAuthorizedAmount, hasFieldPlan, createFieldWorkspace, createFieldSession, createPoint, updatePoint,
   getFieldSession, getFieldATM, setCassetteCount, selectSack, confirmKSV,
   confirmCBGN, completeFieldATM, recheckFieldATM, evaluateATM,
   aggregatePoint, aggregateSession, closeFieldSession
-} from './field-model.js';
+} from './field-model.js?v=source-a-2';
 import { readFieldState, writeFieldState } from './field-store.js';
 
 const $ = selector => document.querySelector(selector);
 const main = $('#field-main');
 const dialog = $('#field-dialog');
+// Optional amounts supplied only by the loopback preview server. No operational
+// presets or bag rules are embedded in the public bundle.
+const localAmounts = (() => {
+  try {
+    const value = JSON.parse(document.querySelector('#field-local-presets')?.textContent || '{}');
+    return [...new Set((value.amounts || []).filter(n => Number.isSafeInteger(n) && n > 0 && n <= 1e12))];
+  } catch { return []; }
+})();
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
 const statusLabels = { unstarted:'Chưa thực hiện', in_progress:'Đang thực hiện', warning:'Có cảnh báo', mismatch:'Sai lệch', matched:'Đã khớp checklist', completed:'Hoàn thành' };
 const eventLabels = { session_created:'Tạo phiên', point_created:'Tạo điểm và phân bổ máy', point_updated:'Sửa phân bổ', ksv_confirmed:'KSV xác nhận', cbgn_confirmed:'CBGN xác nhận tải', matched:'Đối chiếu khớp', mismatch:'Sai lệch · dừng nạp', recheck:'Mở lần kiểm tra lại', completed:'Xác nhận sau nạp', session_closed:'Kết thúc phiên' };
@@ -133,11 +141,11 @@ function fieldStats(s) {
 }
 
 function home() {
-  return `<div class="field-heading"><div><div class="field-kicker">MỘT ĐIỂM · NHIỀU MÁY · KIỂM SOÁT RIÊNG</div><h1>Đúng tải, đúng máy.<br>Rõ từng điểm nạp.</h1><p>Chọn điểm và máy ATM trước khi kiểm soát. Mỗi máy dùng một tải chứa đủ bốn cassette.</p></div><div class="field-home-art">${sackArt()}</div></div>${contextPicker()}${fieldStats(session())}<div class="field-home-cards"><button class="feature purple" data-field-action="role-ksv">${icon('ksv')}<strong>Giao diện KSV</strong><small>Nhập bốn cassette của từng máy</small></button><button class="feature blue" data-field-action="role-cbgn">${icon('cbgn')}<strong>Giao diện CBGN</strong><small>Chọn một tải tại điểm nạp</small></button></div><div class="actions"><button class="button" data-field-action="new-session">${icon('plus')}Tạo phiên minh họa</button><button class="button secondary" data-field-action="points">${icon('points')}Điểm tiếp quỹ</button></div><div class="field-principle">${sackArt()}<div><strong>1 máy ATM = 4 cassette = 1 tải</strong><p>CBGN chọn tải cho đúng máy tại điểm nạp. Hai vai xác nhận độc lập; không gợi ý số tiền trên các mẫu tải.</p></div></div><details class="field-details"><summary>Phạm vi của giao diện thử nghiệm</summary><p>Ba mẫu tải có hình Trăng, Sao, Mây là dữ liệu hư cấu. Không sử dụng quy ước nhận diện thật. Kết quả chỉ đối chiếu dữ liệu nhập, không xác minh tiền vật lý trong tải. Chuyển vai là mô phỏng tại một thiết bị, chưa có xác thực hoặc đồng bộ nhiều thiết bị.</p><p><a href="./index.html">Mở bản V1 / OCR và lịch sử cũ</a>. Dữ liệu V1 được giữ riêng; giao diện này không tự chuyển đổi hay ghi đè lịch sử cũ.</p></details>`;
+  return `<div class="field-heading"><div><div class="field-kicker">MỘT ĐIỂM · NHIỀU MÁY · KIỂM SOÁT RIÊNG</div><h1>Đúng tải, đúng máy.<br>Rõ từng điểm nạp.</h1><p>Chọn điểm và máy ATM trước khi kiểm soát. Mỗi máy dùng một tải chứa đủ bốn cassette.</p></div><div class="field-home-art">${sackArt()}</div></div>${contextPicker()}${fieldStats(session())}<div class="field-home-cards"><button class="feature purple" data-field-action="role-ksv">${icon('ksv')}<strong>Giao diện KSV</strong><small>Nhập bốn cassette của từng máy</small></button><button class="feature blue" data-field-action="role-cbgn">${icon('cbgn')}<strong>Giao diện CBGN</strong><small>Chọn một tải tại điểm nạp</small></button></div><div class="actions"><button class="button" data-field-action="new-session">${icon('plus')}Tạo phiên tiếp quỹ</button><button class="button secondary" data-field-action="points">${icon('points')}Điểm tiếp quỹ</button></div><div class="field-principle">${sackArt()}<div><strong>1 máy ATM = 4 cassette = 1 tải</strong><p>CBGN chọn tải cho đúng máy tại điểm nạp. Hai vai xác nhận độc lập; không gợi ý số tiền trên các mẫu tải.</p></div></div><details class="field-details"><summary>Phạm vi của giao diện thử nghiệm</summary><p>Ba mẫu tải có hình Trăng, Sao, Mây là dữ liệu hư cấu. Không sử dụng quy ước nhận diện thật. Kết quả chỉ đối chiếu dữ liệu nhập, không xác minh tiền vật lý trong tải. Chuyển vai là mô phỏng tại một thiết bị, chưa có xác thực hoặc đồng bộ nhiều thiết bị.</p><p><a href="./index.html">Mở bản V1 / OCR và lịch sử cũ</a>. Dữ liệu V1 được giữ riêng; giao diện này không tự chuyển đổi hay ghi đè lịch sử cũ.</p></details>`;
 }
 
 function sessionList() {
-  return `<div class="field-heading"><div><div class="field-kicker">KHO VBB · 5 NHÓM MINH HỌA</div><h1>Phiên tiếp quỹ</h1><p>Chỉ tạo phiên khi có danh sách máy cần nạp.</p></div>${state.role === 'cbgn' ? '<button class="button small" data-field-action="new-session">+ Tạo phiên</button>' : ''}</div>${state.sessions.length ? `<div class="field-card-grid">${state.sessions.map(s => `<article class="field-point"><div class="field-point-head"><h2>${esc(s.name)}</h2>${badge(aggregateSession(s))}</div><p class="field-point-count">Nhóm ${s.groupId.slice(1)} · ${dateLabel(s.day)} · ${s.shift === 'am' ? 'Sáng' : 'Chiều'}</p><div class="field-code-list"><span>${s.atms.length} máy</span><span>${s.points.length} điểm nạp</span><span>${s.closedAt ? 'Đã kết thúc phiên' : 'Đang mở'}</span></div><div class="actions"><button class="button secondary" data-field-action="select-session" data-id="${esc(s.id)}">Mở danh sách điểm</button></div></article>`).join('')}</div>` : empty('Chưa có phiên tiếp quỹ', 'CBGN chọn nhóm, ngày, buổi và xác nhận danh sách ATM minh họa để khởi tạo phiên.', state.role === 'cbgn' ? 'new-session' : 'role-cbgn', state.role === 'cbgn' ? 'Tạo phiên đầu tiên' : 'Chuyển giao diện CBGN')}`;
+  return `<div class="field-heading"><div><div class="field-kicker">KHO VBB · 5 NHÓM MINH HỌA</div><h1>Phiên tiếp quỹ</h1><p>Chỉ tạo phiên khi có danh sách máy cần nạp.</p></div>${state.role === 'cbgn' ? '<button class="button small" data-field-action="new-session">+ Tạo phiên</button>' : ''}</div>${state.sessions.length ? `<div class="field-card-grid">${state.sessions.map(s => `<article class="field-point"><div class="field-point-head"><h2>${esc(s.name)}</h2>${badge(aggregateSession(s))}</div><p class="field-point-count">Nhóm ${s.groupId.slice(1)} · ${dateLabel(s.day)} · ${s.shift === 'am' ? 'Sáng' : 'Chiều'}</p><div class="field-code-list"><span>${s.atms.length} máy</span><span>${s.points.length} điểm nạp</span><span>${s.closedAt ? 'Đã kết thúc phiên' : 'Đang mở'}</span></div><div class="actions"><button class="button secondary" data-field-action="select-session" data-id="${esc(s.id)}">Mở danh sách điểm</button></div></article>`).join('')}</div>` : empty('Chưa có phiên tiếp quỹ', 'CBGN chọn nhóm, ngày, buổi và xác nhận danh sách máy trên ủy quyền để khởi tạo phiên.', state.role === 'cbgn' ? 'new-session' : 'role-cbgn', state.role === 'cbgn' ? 'Tạo phiên đầu tiên' : 'Chuyển giao diện CBGN')}`;
 }
 
 function pointList() {
@@ -169,17 +177,19 @@ function bTotal(a) {
 }
 
 function ksvView(a) {
+  if (!hasFieldPlan(a)) return `<section class="panel"><div class="role-heading"><strong>KSV · Bốn cassette</strong><span class="role-chip">NGUỒN B</span></div><div class="lock-note">${icon('lock')}Chưa có cấu hình mệnh giá và số tờ chuẩn của bốn cassette cho nguồn A này. Không sử dụng cơ cấu minh họa để thay thế.</div><p class="note">Nguồn A được giữ nguyên theo giấy ủy quyền. Cần cấu hình nghiệp vụ được xác nhận trước khi mở bước KSV.</p></section>`;
   const locked = Boolean(a.b.confirmedAt || session().closedAt);
   return `<section class="panel"><div class="role-heading"><strong>KSV · Bốn cassette</strong><span class="role-chip">NGUỒN B</span></div><p class="note">Nhập số tờ đã kiểm soát của đúng máy đang mở. Mệnh giá lấy từ cấu hình minh họa.</p><form data-field-form="ksv"><div class="table-wrap"><table class="cassette-table"><thead><tr><th>Hộp</th><th>Mệnh giá</th><th>Số tờ</th><th>Thành tiền</th></tr></thead><tbody>${CONFIG.denominations.map((value,i) => `<tr><td>C${i+1}</td><td>${new Intl.NumberFormat('vi-VN').format(value)}</td><td><input id="field-count-${i}" data-field-count="${i}" aria-label="Số tờ cassette ${i+1}" inputmode="numeric" pattern="[0-9]+" maxlength="5" autocomplete="off" required value="${a.b.counts[i] ?? ''}" ${locked ? 'disabled' : ''}></td><td id="field-line-${i}">${a.b.counts[i] === null ? '—' : money(a.b.counts[i]*value)}</td></tr>`).join('')}</tbody></table></div><div class="field-b-total"><small>Tổng KSV nhập</small><strong id="field-b-total">${bTotal(a)}</strong></div>${locked ? `<div class="field-confirmed">${icon('check')}<div><strong>${a.b.confirmedAt ? 'KSV đã xác nhận riêng máy này' : 'Phiên đã kết thúc'}</strong><p>${a.b.confirmedAt ? dateTime(a.b.confirmedAt) : 'Chỉ xem dữ liệu lưu.'}</p></div></div>` : `<label class="check-label"><input id="field-b-agree" type="checkbox" required><span>Tôi đã kiểm soát độc lập đủ bốn cassette cho máy <strong>${esc(a.code)}</strong> tại <strong>${esc(point().name)}</strong>.</span></label><p id="field-form-error" class="form-error" role="alert"></p><button class="button success full" type="submit">Xác nhận KSV · ${esc(a.code)}</button>`}<p class="note" id="field-save-status">Đã lưu trên thiết bị</p></form></section>`;
 }
 
 function cbgnView(a) {
+  if (!hasFieldPlan(a)) return `<section class="panel"><div class="role-heading"><strong>CBGN · Một tải cho máy</strong><span class="role-chip">NGUỒN C</span></div><div class="field-sack-intro">${sackArt()}<div><strong>${esc(a.code)} · ${esc(point().name)}</strong><p>Một tải chứa đủ bốn cassette.</p></div></div><div class="lock-note">${icon('lock')}Chưa có quy ước nhận diện tải được cấu hình cho nguồn A này. Không dùng các mẫu Trăng/Sao/Mây để suy ra cơ cấu tiền trên giấy.</div><p class="note">Máy giữ trạng thái chờ kiểm tra; chưa cho xác nhận hoàn thành.</p></section>`;
   const locked = Boolean(a.c.confirmedAt || session().closedAt);
   return `<section class="panel"><div class="role-heading"><strong>CBGN · Chọn một tải</strong><span class="role-chip">NGUỒN C</span></div><div class="field-sack-intro">${sackArt()}<div><strong>Một tải chứa đủ bốn cassette</strong><p>Quan sát tải đang nạp cho <strong>${esc(a.code)}</strong> tại <strong>${esc(point().name)}</strong>. Chỉ chọn một mẫu bên dưới.</p></div></div><form data-field-form="cbgn"><div class="field-sack-options" role="radiogroup" aria-label="Chọn một tải cho ATM">${SACKS.map(sack => `<label class="field-sack-option"><input type="radio" name="field-sack" value="${sack.id}" ${a.c.sackId === sack.id ? 'checked' : ''} ${locked ? 'disabled' : ''} required>${sackArt(sack)}<strong>${esc(sack.label)}</strong><small>Mẫu minh họa</small></label>`).join('')}</div><label class="field-unknown"><input type="radio" name="field-sack" value="unknown" ${a.c.sackId === 'unknown' ? 'checked' : ''} ${locked ? 'disabled' : ''} required>Không xác định được tải</label><p class="field-selection-note">Dấu hình trên tải chỉ minh họa cơ cấu danh định của cả tải. Không có quy ước nhận diện thật trong bản công khai.</p>${locked ? `<div class="field-confirmed">${icon('check')}<div><strong>${a.c.confirmedAt ? 'CBGN đã xác nhận một tải cho máy này' : 'Phiên đã kết thúc'}</strong><p>${a.c.confirmedAt ? dateTime(a.c.confirmedAt) : 'Chỉ xem dữ liệu lưu.'}</p></div></div>` : `<label class="check-label"><input id="field-c-agree" type="checkbox" required><span>Tôi đã đối chiếu đúng <strong>máy ${esc(a.code)}</strong> và tải đang chọn tại điểm nạp này.</span></label><p id="field-form-error" class="form-error" role="alert"></p><button class="button success full" type="submit">Xác nhận CBGN · ${esc(a.code)}</button>`}<p class="note" id="field-save-status">Đã lưu trên thiết bị</p></form>${evaluateATM(a).status === 'matched' && !session().closedAt ? `<form data-field-form="post-load" class="field-details"><h3>Xác nhận sau nạp</h3><label class="check-label"><input id="field-post-agree" type="checkbox" required><span>Tôi xác nhận đã đối chiếu lại sau thao tác nạp mô phỏng của riêng máy <strong>${esc(a.code)}</strong>.</span></label><button class="button success full" type="submit">Hoàn thành máy ${esc(a.code)}</button></form>` : ''}</section>`;
 }
 
 function vaultView(a) {
-  return `<section class="panel"><div class="role-heading"><strong>Trực kho · Theo dõi</strong><span class="role-chip">MÔ PHỎNG</span></div><p class="note">${esc(point().name)} · ${esc(a.code)}</p><div class="sum-line"><span>A · Ủy quyền minh họa</span><strong>${money(a.amount)}</strong></div><div class="field-inline-state ${a.b.confirmedAt ? 'done' : ''}">${icon(a.b.confirmedAt ? 'check' : 'lock')}KSV ${a.b.confirmedAt ? 'đã xác nhận' : 'chưa xác nhận'}</div><div class="field-inline-state ${a.c.confirmedAt ? 'done' : ''}">${icon(a.c.confirmedAt ? 'check' : 'lock')}CBGN ${a.c.confirmedAt ? 'đã xác nhận một tải' : 'chưa xác nhận tải'}</div><div class="field-inline-state ${a.postLoad ? 'done' : ''}">${icon(a.postLoad ? 'check' : 'lock')}${a.postLoad ? 'Đã xác nhận sau nạp' : 'Chưa hoàn thành sau nạp'}</div><p class="note">Dữ liệu trên thiết bị này. Trực kho không nhập thay checklist của hai vai.</p></section>`;
+  return `<section class="panel"><div class="role-heading"><strong>Trực kho · Theo dõi</strong><span class="role-chip">MÔ PHỎNG</span></div><p class="note">${esc(point().name)} · ${esc(a.code)}</p><div class="sum-line"><span>A · Số tiền theo ủy quyền</span><strong>${money(a.amount)}</strong></div><div class="field-inline-state ${a.b.confirmedAt ? 'done' : ''}">${icon(a.b.confirmedAt ? 'check' : 'lock')}KSV ${a.b.confirmedAt ? 'đã xác nhận' : 'chưa xác nhận'}</div><div class="field-inline-state ${a.c.confirmedAt ? 'done' : ''}">${icon(a.c.confirmedAt ? 'check' : 'lock')}CBGN ${a.c.confirmedAt ? 'đã xác nhận một tải' : 'chưa xác nhận tải'}</div><div class="field-inline-state ${a.postLoad ? 'done' : ''}">${icon(a.postLoad ? 'check' : 'lock')}${a.postLoad ? 'Đã xác nhận sau nạp' : 'Chưa hoàn thành sau nạp'}</div><p class="note">Dữ liệu trên thiết bị này. Trực kho không nhập thay checklist của hai vai.</p></section>`;
 }
 
 function machineView() {
@@ -229,26 +239,53 @@ function showDialog(title,body) {
 
 function newSessionDialog() {
   if (state.role !== 'cbgn') { toast('Chuyển sang giao diện CBGN để tạo phiên.'); return; }
-  showDialog('Tạo phiên từ ủy quyền minh họa',`<form id="field-session-form"><div class="field-form-grid"><label class="form-field span-two">Tên phiên<input name="name" value="Phiên minh họa" maxlength="80" required></label><label class="form-field">Nhóm ATM<select name="group">${[1,2,3,4,5].map(n => `<option value="G${n}">Nhóm ${n}</option>`).join('')}</select></label><label class="form-field">Ngày làm việc<input name="day" type="date" value="${today()}" required></label><label class="form-field">Buổi<select name="shift"><option value="am">Phiên sáng</option><option value="pm">Phiên chiều</option></select></label></div><p class="note">Danh sách nguồn A dưới đây chỉ là ủy quyền giả lập. Không nhập mã máy hoặc cơ cấu tiền thật.</p><div class="table-wrap"><table class="field-auth-table"><thead><tr><th>Mã ATM</th><th>Nguồn A giả lập</th><th></th></tr></thead><tbody id="field-auth-rows"></tbody></table></div><button class="button secondary small" type="button" id="field-add-auth">+ Thêm máy</button><label class="check-label"><input id="field-a-agree" type="checkbox" required><span>Tôi đã đối chiếu từng dòng của danh sách minh họa trước khi tạo phiên. KSV và CBGN vẫn phải kiểm soát riêng từng máy.</span></label><p id="field-dialog-error" class="form-error" role="alert"></p><button class="button full" type="submit">Xác nhận & tạo phiên</button></form>`);
+  showDialog('Tạo phiên từ giấy ủy quyền', `<form id="field-session-form"><div class="field-form-grid">
+    <label class="form-field span-two">Tên phiên<input name="name" value="Phiên tiếp quỹ" maxlength="80" required></label>
+    <label class="form-field">Nhóm ATM<select name="group">${[1,2,3,4,5].map(n=>`<option value="G${n}">Nhóm ${n}</option>`).join('')}</select></label>
+    <label class="form-field">Ngày làm việc<input name="day" type="date" value="${today()}" required></label>
+    <label class="form-field">Buổi<select name="shift"><option value="am">Phiên sáng</option><option value="pm">Phiên chiều</option></select></label></div>
+    <p class="note">Nguồn A: nhập đúng số tiền <strong>cho từng máy</strong> trên giấy ủy quyền. Không nhập thành tiền của cả nhóm vào một máy. Dữ liệu nhập chỉ lưu trên thiết bị này.</p>
+    ${localAmounts.length ? '<p class="note">Gợi ý số tiền lấy từ danh mục cục bộ trên máy này.</p>' : ''}
+    <datalist id="field-authorized-amounts">${localAmounts.map(n=>`<option value="${new Intl.NumberFormat('vi-VN').format(n)}"></option>`).join('')}</datalist>
+    <div class="table-wrap"><table class="field-auth-table"><thead><tr><th>Mã ATM</th><th>Số tiền ủy quyền (VND)</th><th></th></tr></thead><tbody id="field-auth-rows"></tbody><tfoot><tr><th colspan="3" id="field-auth-total">Chưa có số tiền</th></tr></tfoot></table></div>
+    <div class="actions"><button class="button secondary small" type="button" id="field-add-auth">+ Thêm máy</button><button class="button secondary small" type="button" id="field-demo-auth">Nạp dữ liệu minh họa</button></div>
+    <label class="check-label"><input id="field-a-agree" type="checkbox" required><span>Tôi đã đối chiếu từng mã ATM và số tiền với giấy ủy quyền. Hai vai vẫn phải kiểm soát riêng từng máy.</span></label>
+    <p id="field-dialog-error" class="form-error" role="alert"></p><button class="button full" type="submit">Xác nhận & tạo phiên</button></form>`);
   let counter = 0;
-  const addRow = () => {
-    const row = document.createElement('tr');counter++;
-    row.innerHTML = `<td><input aria-label="Mã ATM giả lập ${counter}" data-auth-code value="DEMO-ATM-${String(counter).padStart(3,'0')}" required pattern="DEMO-(?:[A-Z0-9]|-){1,24}" maxlength="29"></td><td><select data-auth-profile aria-label="Phương án nguồn A máy ${counter}">${SACKS.map((s,i) => `<option value="${s.id}" ${i === (counter-1)%SACKS.length ? 'selected' : ''}>Phương án ${String.fromCharCode(65+i)} · ${money(s.amount)}</option>`).join('')}</select></td><td><button class="icon-button" type="button" aria-label="Bỏ máy khỏi ủy quyền">×</button></td>`;
-    row.querySelector('button').onclick = () => row.remove();
-    $('#field-auth-rows').append(row);
+  const updateTotal = () => {
+    const rows=[...$('#field-auth-rows').rows];let total=0,complete=rows.length>0;
+    for (const row of rows) {
+      const input=row.querySelector('[data-auth-amount]');
+      try { total+=parseAuthorizedAmount(input.value);input.setCustomValidity(''); }
+      catch(error) { complete=false;input.setCustomValidity(error.message); }
+    }
+    $('#field-auth-total').textContent=`${rows.length} máy · ${complete ? 'TỔNG CỘNG: '+money(total) : 'Chưa nhập đủ số tiền hợp lệ'}`;
+    $('#field-a-agree').checked=false;
   };
-  addRow();addRow();addRow();
-  $('#field-add-auth').onclick = addRow;
-  $('#field-session-form').onsubmit = async event => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const authorization = [...$('#field-auth-rows').rows].map(row => ({ code:row.querySelector('[data-auth-code]').value.trim(), profileId:row.querySelector('[data-auth-profile]').value }));
-    const options = { name:form.elements.name.value, groupId:form.elements.group.value, day:form.elements.day.value, shift:form.elements.shift.value, authorization };
+  const addRow = (sample=null) => {
+    const row=document.createElement('tr');counter++;
+    if(sample)row.dataset.profileId=sample.id;
+    row.innerHTML=`<td><input aria-label="Mã ATM ${counter}" data-auth-code value="${sample ? 'DEMO-ATM-'+String(counter).padStart(3,'0') : ''}" placeholder="Mã máy trên giấy" required pattern="(?:DEMO-(?:[A-Z0-9]|-){1,24}|[0-9]{1,12})" maxlength="29"></td><td><input data-auth-amount aria-label="Số tiền ủy quyền máy ${counter}" inputmode="numeric" autocomplete="off" list="field-authorized-amounts" placeholder="Nhập theo ủy quyền" value="${sample ? new Intl.NumberFormat('vi-VN').format(sample.amount) : ''}" required maxlength="22"></td><td><button class="icon-button" type="button" aria-label="Bỏ máy khỏi ủy quyền">×</button></td>`;
+    const code=row.querySelector('[data-auth-code]'), amount=row.querySelector('[data-auth-amount]');
+    amount.oninput=()=>{delete row.dataset.profileId;updateTotal();};
+    code.oninput=()=>{if(!code.value.startsWith('DEMO-'))delete row.dataset.profileId;$('#field-a-agree').checked=false;};
+    row.querySelector('button').onclick=()=>{row.remove();updateTotal();};
+    $('#field-auth-rows').append(row);updateTotal();
+  };
+  addRow();
+  $('#field-add-auth').onclick=()=>addRow();
+  $('#field-demo-auth').onclick=()=>{
+    if([...$('#field-auth-rows').rows].some(row=>row.querySelector('[data-auth-code]').value||row.querySelector('[data-auth-amount]').value)) {toast('Danh sách đang có dữ liệu. Tạo phiên riêng nếu muốn thử bộ minh họa.');return;}
+    $('#field-auth-rows').replaceChildren();counter=0;SACKS.forEach(sack=>addRow(sack));
+  };
+  $('#field-session-form').onsubmit=async event=>{
+    event.preventDefault();const form=event.currentTarget;
     try {
+      const authorization=[...$('#field-auth-rows').rows].map(row=>({code:row.querySelector('[data-auth-code]').value.trim(),amount:parseAuthorizedAmount(row.querySelector('[data-auth-amount]').value),profileId:row.dataset.profileId||null}));
+      const options={name:form.elements.name.value,groupId:form.elements.group.value,day:form.elements.day.value,shift:form.elements.shift.value,authorization};
       createFieldSession(structuredClone(state),options);
-      const ok = await mutate(() => { createFieldSession(state,options);screen = 'points';pointId = null;atmId = null; });
-      if (ok) dialog.close();
-    } catch (error) { $('#field-dialog-error').textContent = error.message; }
+      if(await mutate(()=>{createFieldSession(state,options);screen='points';pointId=null;atmId=null;}))dialog.close();
+    } catch(error) {$('#field-dialog-error').textContent=error.message;}
   };
 }
 
@@ -257,7 +294,7 @@ function pointDialog(editId = null) {
   if (!s || state.role !== 'cbgn' || s.closedAt) { toast('CBGN tạo và phân bổ điểm trong phiên đang mở.'); return; }
   const p = s.points.find(item => item.id === editId);
   const available = s.atms.filter(a => !a.pointId || a.pointId === p?.id);
-  showDialog(p ? 'Sửa phân bổ điểm nạp' : 'Tạo điểm tiếp quỹ',`<form id="field-point-form"><label class="form-field">Tên điểm nạp<input id="field-point-name" maxlength="80" value="${esc(p?.name || 'Điểm '+String(s.points.length+1).padStart(2,'0'))}" required></label><p class="note">Chọn ít nhất một máy. Mỗi máy chỉ thuộc một điểm trong phiên; không tự suy đoán địa chỉ.</p><div class="field-allocate-list">${available.map(a => `<label><input type="checkbox" name="point-atm" value="${a.id}" ${a.pointId === p?.id ? 'checked' : ''}><span><strong>${esc(a.code)}</strong><small>Trong danh sách ủy quyền minh họa</small></span><span class="field-allocate-amount">${money(a.amount)}</span></label>`).join('') || '<p class="note">Toàn bộ máy đã phân bổ vào điểm khác.</p>'}</div><p id="field-dialog-error" class="form-error" role="alert"></p><button class="button full" type="submit">${p ? 'Lưu phân bổ điểm' : 'Tạo điểm và phân bổ máy'}</button></form>`);
+  showDialog(p ? 'Sửa phân bổ điểm nạp' : 'Tạo điểm tiếp quỹ',`<form id="field-point-form"><label class="form-field">Tên điểm nạp<input id="field-point-name" maxlength="80" value="${esc(p?.name || 'Điểm '+String(s.points.length+1).padStart(2,'0'))}" required></label><p class="note">Chọn ít nhất một máy. Mỗi máy chỉ thuộc một điểm trong phiên; không tự suy đoán địa chỉ.</p><div class="field-allocate-list">${available.map(a => `<label><input type="checkbox" name="point-atm" value="${a.id}" ${a.pointId === p?.id ? 'checked' : ''}><span><strong>${esc(a.code)}</strong><small>Trong danh sách ủy quyền của phiên</small></span><span class="field-allocate-amount">${money(a.amount)}</span></label>`).join('') || '<p class="note">Toàn bộ máy đã phân bổ vào điểm khác.</p>'}</div><p id="field-dialog-error" class="form-error" role="alert"></p><button class="button full" type="submit">${p ? 'Lưu phân bổ điểm' : 'Tạo điểm và phân bổ máy'}</button></form>`);
   $('#field-point-form').onsubmit = async event => {
     event.preventDefault();
     const options = { name:$('#field-point-name').value, atmIds:[...dialog.querySelectorAll('[name="point-atm"]:checked')].map(input => input.value) };
@@ -373,9 +410,9 @@ async function checkOfflineReady() {
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-field-review-1') {
+  if (cacheName === 'atm-shield-demo-v2-source-a-2') {
     const cache = await caches.open(cacheName);
-    const assets = ['field.html','field-app.js','field-model.js','field-store.js','field.css','styles.css','data.js','core.js'];
+    const assets = ['field.html','field-app.js?v=source-a-2','field-model.js?v=source-a-2','field-store.js','field.css?v=source-a-2','styles.css','data.js','core.js'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);
   }
   network();

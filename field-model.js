@@ -1,4 +1,5 @@
-// All configurations in this module are FICTIONAL DEMO data.
+// Bundled configurations are FICTIONAL DEMO data. Source A may be entered
+// locally from an authorization; no operational amounts are bundled here.
 // One ATM has four cassettes inside ONE outer sack. Its appearance identifies
 // the whole fictional plan; it does not prove the physical cash inside a sack.
 import { CONFIG, PROFILES, demoAmount, uid } from './data.js';
@@ -19,6 +20,29 @@ const countValid = value => Number.isSafeInteger(value) && value >= 0 && value <
 const copy = value => structuredClone(value);
 const now = () => new Date().toISOString();
 const sackFor = id => SACKS.find(sack => sack.id === id);
+const validCode = value => /^(?:DEMO-[A-Z0-9-]{1,24}|[0-9]{1,12})$/.test(value || '');
+
+export function parseAuthorizedAmount(value) {
+  if (typeof value === 'number') {
+    if (Number.isSafeInteger(value) && value > 0 && value <= 1e12) return value;
+    throw Error('Số tiền ủy quyền phải là số nguyên dương, tối đa 1.000 tỷ đồng.');
+  }
+  const raw = String(value ?? '').trim();
+  if (!/^(?:[0-9]+|[0-9]{1,3}([., ])[0-9]{3}(?:\1[0-9]{3})*)$/.test(raw)) {
+    throw Error('Nhập số tiền trên ủy quyền bằng chữ số; dấu phân cách phải theo nhóm ba số.');
+  }
+  return parseAuthorizedAmount(Number(raw.replace(/[., ]/g,'')));
+}
+
+export function hasFieldPlan(atm) {
+  const profile = sackFor(atm.profileId), plan = atm.plan;
+  return Boolean(profile && atm.configId === CONFIG.id && atm.amount === profile.amount &&
+    plan?.version === 1 && plan.id === CONFIG.id + ':' + profile.id &&
+    Array.isArray(plan.denominations) && plan.denominations.length === 4 &&
+    plan.denominations.every((value,index) => value === CONFIG.denominations[index]) &&
+    Array.isArray(plan.counts) && plan.counts.length === 4 &&
+    plan.counts.every((value,index) => value === profile.counts[index]));
+}
 const started = atm => Boolean(atm.startedAt || atm.revision > 1 || atm.b?.confirmedAt || atm.c?.confirmedAt || atm.postLoad ||
   atm.c?.sackId || atm.b?.counts?.some(value => value !== null));
 
@@ -107,14 +131,18 @@ export function createFieldSession(workspace, options = {}) {
   const seen = new Set();
   const atms = authorization.map(row => {
     const code = String(row.code ?? '').trim();
-    if (!/^DEMO-[A-Z0-9-]{1,24}$/.test(code)) throw Error('Chỉ dùng mã ATM giả lập bắt đầu DEMO-.');
+    if (!validCode(code)) throw Error('Mã ATM phải là dãy số hoặc mã minh họa bắt đầu DEMO-.');
     if (seen.has(code)) throw Error('Mã ATM bị trùng trong giấy ủy quyền giả lập.');
     seen.add(code);
     const sack = sackFor(row.profileId);
-    if (!sack) throw Error('Cơ cấu giả lập của ATM chưa được xác định.');
+    if (row.profileId && !sack) throw Error('Cấu hình minh họa không tồn tại.');
+    if (sack && !code.startsWith('DEMO-')) throw Error('Không gán cấu hình minh họa cho mã ATM nhập từ ủy quyền.');
+    const amount = parseAuthorizedAmount(row.amount ?? sack?.amount);
+    if (sack && amount !== sack.amount) throw Error('Số tiền nguồn A khác cấu hình minh họa; bỏ cấu hình mẫu để nhập theo ủy quyền.');
     return {
-      id: uid(), code, profileId: sack.id, configId: CONFIG.id, amount: sack.amount,
-      plan: { id: CONFIG.id + ':' + sack.id, version: 1, denominations: [...CONFIG.denominations], counts: [...sack.counts] },
+      id: uid(), code, profileId: sack?.id || null, configId: sack ? CONFIG.id : null, amount,
+      sourceMode: sack ? 'demo' : 'authorization',
+      plan: sack ? { id: CONFIG.id + ':' + sack.id, version: 1, denominations: [...CONFIG.denominations], counts: [...sack.counts] } : null,
       pointId: null,
       b: { counts: [null, null, null, null], confirmedAt: null },
       c: { sackId: null, confirmedAt: null },
@@ -123,12 +151,12 @@ export function createFieldSession(workspace, options = {}) {
   });
   const session = {
     id: uid(), name: normalizedName(options.name, 'Phiên DEMO'), groupId, day, shift,
-    createdAt: now(), authorization: atms.map(atm => ({ code: atm.code, profileId: atm.profileId, amount: atm.amount })),
+    createdAt: now(), authorization: atms.map(atm => ({ code: atm.code, profileId: atm.profileId, amount: atm.amount, sourceMode:atm.sourceMode })),
     points: [], atms, closedAt: null
   };
   workspace.sessions.push(session);
   workspace.activeSessionId = session.id;
-  addEvent(workspace, session, 'session_created', { detail: 'Khởi tạo phiên từ danh sách ủy quyền giả lập đã xác nhận.' });
+  addEvent(workspace, session, 'session_created', { detail: 'Khởi tạo phiên từ danh sách nguồn A đã đối chiếu và xác nhận.' });
   return session;
 }
 
@@ -178,6 +206,7 @@ export function updatePoint(workspace, sessionId, pointId, options = {}) {
 export function setCassetteCount(workspace, sessionId, atmId, index, value) {
   requireRole(workspace, 'ksv');
   const { atm } = allocatedATM(workspace, sessionId, atmId);
+  if (!hasFieldPlan(atm)) throw Error('Chưa cấu hình mệnh giá và cơ cấu bốn cassette cho nguồn A này.');
   if (!Number.isInteger(index) || index < 0 || index > 3) throw Error('Cassette phải từ hộp 1 đến hộp 4.');
   if (value !== null && !countValid(value)) throw Error('Số tờ phải là số nguyên từ 0 đến 10.000; để trống khi chưa kiểm.');
   if (atm.b.confirmedAt || atm.postLoad) throw Error('KSV đã xác nhận; mở kiểm tra lại trước khi nhập mới.');
@@ -189,6 +218,7 @@ export function setCassetteCount(workspace, sessionId, atmId, index, value) {
 export function selectSack(workspace, sessionId, atmId, sackId) {
   requireRole(workspace, 'cbgn');
   const { atm } = allocatedATM(workspace, sessionId, atmId);
+  if (!hasFieldPlan(atm) && sackId !== 'unknown') throw Error('Chưa có cấu hình nhận diện tải cho nguồn A này; không dùng mẫu giả lập để suy ra.');
   if (sackId !== 'unknown' && !sackFor(sackId)) throw Error('Chọn một tải minh họa hoặc Không xác định được.');
   if (atm.c.confirmedAt || atm.postLoad) throw Error('CBGN đã xác nhận; mở kiểm tra lại trước khi chọn tải mới.');
   atm.c.sackId = sackId;
@@ -200,13 +230,9 @@ export function evaluateATM(atm) {
   const issues = [];
   const profile = sackFor(atm.profileId);
   const plan = atm.plan;
-  const validPlan = Boolean(profile && atm.configId === CONFIG.id && atm.amount === profile.amount &&
-    plan?.version === 1 && plan.id === CONFIG.id + ':' + profile.id &&
-    Array.isArray(plan.denominations) && plan.denominations.length === 4 &&
-    plan.denominations.every((value, index) => value === CONFIG.denominations[index]) &&
-    Array.isArray(plan.counts) && plan.counts.length === 4 && plan.counts.every((value, index) => value === profile.counts[index]));
-  if (!validPlan) issues.push('Nguồn A hoặc cơ cấu giả lập đã duyệt không hợp lệ.');
-  if (!/^DEMO-[A-Z0-9-]{1,24}$/.test(atm.code || '')) issues.push('Thiếu mã ATM giả lập hợp lệ.');
+  if (!hasFieldPlan(atm)) issues.push('Đã lưu số tiền nguồn A; chưa có cấu hình cassette và nhận diện tải được xác nhận cho cơ cấu này.');
+  if (!validCode(atm.code)) issues.push('Thiếu mã ATM hợp lệ.');
+  try { parseAuthorizedAmount(atm.amount); } catch { issues.push('Số tiền nguồn A không hợp lệ.'); }
   if (!atm.b?.confirmedAt) issues.push('Chờ KSV xác nhận độc lập bốn cassette.');
   if (!atm.c?.confirmedAt) issues.push('Chờ CBGN xác nhận một tải cho máy này.');
   if (!Array.isArray(atm.b?.counts) || atm.b.counts.length !== 4 || !atm.b.counts.every(countValid)) issues.push('Chưa nhập đủ số tờ hợp lệ của bốn cassette.');
@@ -236,6 +262,7 @@ export function confirmKSV(workspace, sessionId, atmId, options) {
   requireRole(workspace, 'ksv');
   requireAttestation(options);
   const { session, atm } = allocatedATM(workspace, sessionId, atmId);
+  if (!hasFieldPlan(atm)) throw Error('Chưa có cấu hình bốn cassette để KSV xác nhận.');
   if (atm.b.confirmedAt || atm.postLoad) throw Error('Máy này đã được KSV xác nhận.');
   if (atm.b.counts.length !== 4 || !atm.b.counts.every(countValid)) throw Error('Nhập riêng đủ bốn số tờ hợp lệ trước khi xác nhận.');
   atm.b.confirmedAt = now();

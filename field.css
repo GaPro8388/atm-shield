@@ -83,10 +83,12 @@
 .field-form-grid .span-two { grid-column:1/-1; }
 .field-auth-table input,.field-auth-table select { width:100%; min-width:0; font-size:12px; padding:9px 7px; }
 .field-auth-table { table-layout:fixed; }
-.field-auth-table th:nth-child(1) { width:44%; }
-.field-auth-table th:nth-child(2) { width:44%; }
-.field-auth-table th:last-child { width:12%; }
+.field-auth-table th:nth-child(1) { width:36%; }
+.field-auth-table th:nth-child(2) { width:54%; }
+.field-auth-table th:last-child { width:10%; }
 .field-auth-table td,.field-auth-table th { padding:10px 7px; }
+.field-auth-table tfoot { background:var(--navy); color:#fff; }
+.field-auth-table tfoot th { white-space:normal; font-size:11px; }
 .field-auth-table .icon-button { width:28px; height:30px; }
 .field-allocate-list { display:flex; flex-direction:column; gap:8px; margin:15px 0; }
 .field-allocate-list label { display:flex; align-items:center; gap:12px; background:var(--surface-2); border:1px solid var(--line); border-radius:11px; padding:13px; cursor:pointer; }

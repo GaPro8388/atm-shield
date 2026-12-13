@@ -28,3 +28,6 @@ Kết quả quét: bảng đúng hai cột Số máy và Số tiền (đ), mỗi
 - Cơ cấu từng cassette so với kế hoạch A giả lập có phiên bản. Dấu hiệu trên tải chỉ mô phỏng cơ cấu danh định, không chứng minh tiền thực tế trong tải.
 - Giao diện mới lưu ở bản ghi `v2-field` trong IndexedDB, tách bản ghi `main` của V1. Không tự chuyển đổi lịch sử bốn bao cũ sang mô hình một tải.
 - Kiểm thử giao diện: `python tests/field_browser.py`; kiểm thử nghiệp vụ: `npm test`. Chưa nghiệm thu trên thiết bị iPhone/Android thật. Luồng OCR V1 vẫn riêng; chưa nối OCR vào phiên V2 trong thay đổi giao diện này.
+- Nguồn A nhập trực tiếp số tiền từng máy (hỗ trợ dấu phân cách hàng nghìn), không bị giới hạn bởi ba mức tiền DEMO. Nút **Nạp dữ liệu minh họa** chỉ dùng khi chủ động thử bộ mẫu; không ghi đè danh sách đang nhập.
+- Danh mục gợi ý riêng có thể đặt tại `.qa/authorization-presets.local.json`, dạng `{ "amounts": [...] }`. Thư mục này bị Git bỏ qua; máy chủ xem thử chỉ nhúng danh mục trên loopback `127.0.0.1`. Không chép danh mục nghiệp vụ vào repo hay artifact công khai.
+- Số tiền ủy quyền không tự quyết định mệnh giá/số tờ hoặc nhận diện tải. Nếu chưa có cấu hình cassette và tải tương ứng, hệ thống lưu đúng nguồn A nhưng khóa xác nhận hoàn thành; không tự dùng cấu hình minh họa để báo khớp.

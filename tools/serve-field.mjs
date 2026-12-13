@@ -1,7 +1,7 @@
 // Local review server. No backend, uploads, database endpoint or directory listing.
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, readFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,6 +24,21 @@ createServer(async (request, response) => {
     const file = path.startsWith(prefix) ? path.slice(prefix.length) || 'index.html' : '';
     if (!files.has(file)) { response.writeHead(404).end('Not found');return; }
     const absolute = resolve(root, file);
+    if (file === 'field.html') {
+      let html = await readFile(absolute,'utf8');
+      // Optional private presets never enter the repository or public artifact.
+      // They are embedded only by this 127.0.0.1 review server, not fetched/uploaded.
+      try {
+        const presets = JSON.parse(await readFile(resolve(root,'.qa/authorization-presets.local.json'),'utf8'));
+        const amounts = [...new Set((presets.amounts || []).filter(n => Number.isSafeInteger(n) && n > 0 && n <= 1e12))];
+        const json = JSON.stringify({ amounts }).replace(/</g,'\\u003c');
+        html = html.replace('</head>',`<script type="application/json" id="field-local-presets">${json}</script></head>`);
+      } catch { /* No local catalog is a valid public-demo state. */ }
+      const body = Buffer.from(html);
+      response.writeHead(200, { 'Content-Type':types['.html'], 'Content-Length':body.length, 'Cache-Control':'no-store' });
+      response.end(request.method === 'HEAD' ? undefined : body);
+      return;
+    }
     const info = await stat(absolute);
     response.writeHead(200, { 'Content-Type':types[extname(file)] || 'application/octet-stream', 'Content-Length':info.size, 'Cache-Control':'no-cache' });
     if (request.method === 'HEAD') response.end();else createReadStream(absolute).pipe(response);
