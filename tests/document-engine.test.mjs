@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {fixtureFields,parseRegions} from '../document-engine.js';
+const sample=()=>structuredClone(fixtureFields().fields);
+test('ROI exact pairs and independent totals',()=>{const f=fixtureFields(),r=parseRegions(f.fields);assert.deepEqual(r.warnings,[]);assert.deepEqual(r.rows,f.rows);assert.equal(r.declaredCount,f.rows.length);assert.equal(r.declaredTotal,f.total);});
+test('ROI missing marker, group or totals fails closed',()=>{for(const key of ['marker','groups','totals']){const f=sample();delete f[key];assert.equal(parseRegions(f).ok,false);}});
+test('ROI empty group must be explicitly consistent',()=>{const f=sample();f.groups[1].ids='MA ATM: 709';assert.equal(parseRegions(f).ok,false);});
+test('ROI rejects uncertain digits instead of replacing',()=>{const f=sample();f.groups[0].ids='MA ATM: 7O1 702';assert.equal(parseRegions(f).ok,false);});
+test('ROI rejects group count and subtotal mismatch',()=>{for(const key of ['count','subtotal']){const f=sample();f.groups[0][key]=key==='count'?'SO MAY: 3':'THANH TIEN: 1';assert.equal(parseRegions(f).ok,false);}});
+test('ROI duplicate ATM fails even if totals match',()=>{const f=sample();f.groups[2].ids='MA ATM: 701 704 705';assert.equal(parseRegions(f).ok,false);});
+test('ROI independent printed total not reconstructed from rows',()=>{const f=sample();f.totals='TONG SO MAY: 8';assert.equal(parseRegions(f).ok,false);});
+test('ROI equal sum cannot prove individual identities: human review necessary',()=>{const f=sample();f.groups[0].ids='MA ATM: 703 702';f.groups[2].ids='MA ATM: 701 704 705';const r=parseRegions(f);assert.equal(r.ok,true);assert.notDeepEqual(r.rows,fixtureFields().rows);});
