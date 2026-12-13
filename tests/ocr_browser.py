@@ -35,6 +35,17 @@ try:
         page.locator('#ocr-check').click()
         assert page.locator('#ocr-result .ocr-warn').count()==1
         assert page.locator('#ocr-import').is_disabled()
+        page.locator('#ocr-edit-table').click()
+        page.get_by_label('Tổng số máy trên giấy DEMO',exact=True).fill('3')
+        page.get_by_label('Tổng tiền trên giấy DEMO',exact=True).fill('271000000')
+        page.locator('#ocr-verify-table').click()
+        assert page.locator('#ocr-import').is_disabled()
+        page.get_by_label('Tổng tiền trên giấy DEMO',exact=True).fill('270000000')
+        page.locator('#ocr-verify-table').click()
+        assert page.locator('#ocr-result .ocr-good').count()==1
+        assert page.locator('#ocr-import').is_disabled()
+        page.locator('#ocr-agree').check()
+        assert not page.locator('#ocr-import').is_disabled()
         page.locator('#ocr-sample').click()
         page.wait_for_function("!document.querySelector('#ocr-run').disabled")
         page.locator('#ocr-run').click()
