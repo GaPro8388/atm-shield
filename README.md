@@ -12,3 +12,9 @@ Chạy `npm install --ignore-scripts` rồi `npm run prepare:ocr` trước khi d
 V1.1.1: chọn vùng ảnh, tăng tương phản cục bộ, thử lại chế độ nhận diện bố cục khác nếu kết quả chưa hợp lệ. Ưu tiên bảng mã máy/cơ cấu; văn bản OCR đặt trong mục chỉnh lỗi. Không nới điều kiện xác nhận dữ liệu giả lập và tổng tiền.
 
 V1.1.2: phiên bản tài nguyên tĩnh chống cache cũ; OCR thử thêm bố cục, giữ ứng viên số rõ ràng nhưng không đoán ký tự. Với tài liệu DEMO, có thể chỉnh bảng trực tiếp và nhập lại tổng từ giấy gốc, bắt buộc xác nhận riêng. Không dùng tài liệu thật.
+
+## V3 — Document Engine (thử nghiệm V1.2, Issue #4)
+- Nhận dạng theo vùng của **mẫu giả lập SHIELD ROI DEMO**, không phải mẫu giấy ngân hàng. Đọc độc lập mã, cơ cấu, số máy và thành tiền mỗi nhóm, cùng hai dòng tổng. Không tự điền số thiếu.
+- `tests/document_benchmark.py` so sánh OCR cả trang và OCR theo vùng trên cùng ảnh tổng hợp; ghi tỷ lệ đọc thành công và đối chiếu từng cặp với đáp án. Không lấy kết quả ảnh tổng hợp làm nghiệm thu thực địa.
+- Hạn chế: tọa độ cố định chỉ hợp với mẫu thử; chưa hiệu chỉnh phối cảnh tự động, chưa benchmark engine OCR khác, chưa kiểm tra camera iOS/Android. Hai tổng khớp không chứng minh các mã máy đúng; yêu cầu đối chiếu từng dòng.
+- Không đưa dữ liệu nghiệp vụ thật vào repo công khai; không gửi ảnh ra ngoài. Chưa được dùng vận hành.
