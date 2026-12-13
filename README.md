@@ -18,3 +18,5 @@ V1.1.2: phiên bản tài nguyên tĩnh chống cache cũ; OCR thử thêm bố 
 - `tests/document_benchmark.py` so sánh OCR cả trang và OCR theo vùng trên cùng ảnh tổng hợp; ghi tỷ lệ đọc thành công và đối chiếu từng cặp với đáp án. Không lấy kết quả ảnh tổng hợp làm nghiệm thu thực địa.
 - Hạn chế: tọa độ cố định chỉ hợp với mẫu thử; chưa hiệu chỉnh phối cảnh tự động, chưa benchmark engine OCR khác, chưa kiểm tra camera iOS/Android. Hai tổng khớp không chứng minh các mã máy đúng; yêu cầu đối chiếu từng dòng.
 - Không đưa dữ liệu nghiệp vụ thật vào repo công khai; không gửi ảnh ra ngoài. Chưa được dùng vận hành.
+
+Kết quả quét: bảng đúng hai cột Số máy và Số tiền (đ), mỗi máy một dòng; hàng cuối TỔNG CỘNG là tổng tính từ các dòng. Số máy nhận diện và hai tổng đọc từ giấy được đối chiếu riêng, không cho tạo checklist nếu thiếu hoặc lệch. Giữ tiền tố DEMO ở dữ liệu lưu, bỏ tiền tố trong bảng hiển thị.
