@@ -1,9 +1,16 @@
 {
   "name": "atm-shield-demo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/core.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "prepare:ocr": "node prepare-ocr.mjs"
+  },
+  "dependencies": {
+    "tesseract.js": "6.0.1",
+    "tesseract.js-core": "6.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/vie": "1.0.0"
   }
 }
