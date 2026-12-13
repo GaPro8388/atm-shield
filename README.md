@@ -20,3 +20,11 @@ V1.1.2: phiên bản tài nguyên tĩnh chống cache cũ; OCR thử thêm bố 
 - Không đưa dữ liệu nghiệp vụ thật vào repo công khai; không gửi ảnh ra ngoài. Chưa được dùng vận hành.
 
 Kết quả quét: bảng đúng hai cột Số máy và Số tiền (đ), mỗi máy một dòng; hàng cuối TỔNG CỘNG là tổng tính từ các dòng. Số máy nhận diện và hai tổng đọc từ giấy được đối chiếu riêng, không cho tạo checklist nếu thiếu hoặc lệch. Giữ tiền tố DEMO ở dữ liệu lưu, bỏ tiền tố trong bảng hiển thị.
+
+## Giao diện điểm nạp V2 (nhánh thử nghiệm)
+- Chạy `npm run preview:field`, mở `http://127.0.0.1:8787/atm-shield/field.html`. Tạo phiên minh họa, tạo điểm với ít nhất một ATM, rồi chọn điểm và máy trước khi kiểm soát. Máy chủ xem thử chỉ phục vụ tệp tĩnh cho máy tính hiện tại.
+- KSV nhập độc lập bốn cassette. CBGN chọn **một tải chứa cả bốn cassette** cho máy đang nạp; mẫu Trăng/Sao/Mây chỉ là dữ liệu hư cấu, không có quy ước nhận diện thật.
+- Kết quả chéo chỉ mở khi hai vai cùng xác nhận; CBGN còn xác nhận sau nạp riêng từng máy. Sai lệch và kiểm tra lại giữ trong lịch sử; không đổi phân bổ sau khi bắt đầu nhập.
+- Cơ cấu từng cassette so với kế hoạch A giả lập có phiên bản. Dấu hiệu trên tải chỉ mô phỏng cơ cấu danh định, không chứng minh tiền thực tế trong tải.
+- Giao diện mới lưu ở bản ghi `v2-field` trong IndexedDB, tách bản ghi `main` của V1. Không tự chuyển đổi lịch sử bốn bao cũ sang mô hình một tải.
+- Kiểm thử giao diện: `python tests/field_browser.py`; kiểm thử nghiệp vụ: `npm test`. Chưa nghiệm thu trên thiết bị iPhone/Android thật. Luồng OCR V1 vẫn riêng; chưa nối OCR vào phiên V2 trong thay đổi giao diện này.

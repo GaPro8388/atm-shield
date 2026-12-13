@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#142c52">
+  <meta name="description" content="ATM SHIELD B1 — giao diện KSV và CBGN theo điểm nạp, chỉ dùng dữ liệu giả lập.">
+  <title>ATM SHIELD · Điểm nạp V2</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./field.css">
+  <script type="module" src="./field-app.js"></script>
+</head>
+<body class="field-app">
+  <a class="skip" href="#field-main">Đến nội dung</a>
+  <header class="topbar">
+    <div class="brand"><img src="./icon.svg" width="40" height="40" alt=""><div><strong>ATM <span>SHIELD</span></strong><small>ANH EM B1 · ĐIỂM NẠP V2</small></div></div>
+    <div class="top-actions"><span id="field-network" class="network">Đang mở</span><button id="field-theme" class="icon-button" aria-label="Đổi giao diện sáng tối"></button></div>
+  </header>
+  <div class="demo-strip"><span class="dot"></span><strong>DỮ LIỆU GIẢ LẬP</strong><span>Lưu tại thiết bị · Vai trò mô phỏng</span></div>
+  <div class="app-shell field-shell">
+    <div class="role-bar"><span>Giao diện thao tác</span><div class="segments" role="group" aria-label="Vai trò mô phỏng"><button data-field-role="ksv">KSV</button><button data-field-role="cbgn">CBGN</button><button data-field-role="vault">Trực kho</button></div></div>
+    <div id="field-storage-error" class="storage-error" role="alert" hidden></div>
+    <div id="field-update" hidden><button id="field-update-button" class="button secondary">Có bản mới · Cập nhật</button></div>
+    <main id="field-main" tabindex="-1"></main>
+  </div>
+  <nav class="bottom-nav field-nav" aria-label="Điều hướng chính">
+    <button data-field-nav="home"></button><button data-field-nav="sessions"></button><button data-field-nav="points"></button><button data-field-nav="monitor"></button><button data-field-nav="history"></button>
+  </nav>
+  <dialog id="field-dialog"><div id="field-dialog-content"></div></dialog>
+  <div id="field-toast" role="status" aria-live="polite"></div>
+  <noscript>Vui lòng bật JavaScript để sử dụng giao diện thử nghiệm.</noscript>
+</body>
+</html>
