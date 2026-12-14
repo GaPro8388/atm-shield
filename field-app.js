@@ -463,7 +463,7 @@ async function checkOfflineReady() {
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-cassette-5') {
+  if (cacheName === 'atm-shield-demo-v2-ocr-preprocess-1') {
     const cache = await caches.open(cacheName);
     const assets = ['field.html','field-app.js?v=cassette-5','field-model.js?v=cassette-5','field-store.js','field.css?v=cassette-5','styles.css','data.js','core.js'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);

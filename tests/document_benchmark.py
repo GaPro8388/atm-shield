@@ -46,6 +46,8 @@ try:
         print(json.dumps(report,ensure_ascii=False),flush=True)
         assert all(not r['roi']['accepted'] or r['roi']['exact'] for r in report),report
         assert report[0]['roi']['accepted'] and report[0]['roi']['exact'],report
+        # Regression gate: the original small-angle synthetic failure must be recovered.
+        assert report[-1]['roi']['accepted'] and report[-1]['roi']['exact'],report
         # End-to-end use of the experimental UI, not just the isolated engine.
         page.locator('[data-action="scan-authorization"]').click()
         page.locator('#ocr-template').click()

@@ -32,3 +32,9 @@ Kết quả quét: bảng đúng hai cột Số máy và Số tiền (đ), mỗi
 - Danh mục cơ cấu tổng tiền riêng có thể đặt tại `.qa/authorization-presets.local.json`, dạng `{ "amounts": [...] }`. Form có lựa chọn cho từng máy, không chọn sẵn; vẫn cho nhập số tiền khác. Thư mục này bị Git bỏ qua; máy chủ xem thử chỉ nhúng danh mục trên loopback `127.0.0.1`. Không chép danh mục nghiệp vụ vào repo hay artifact công khai.
 - Số tiền ủy quyền không tự quyết định mệnh giá/số tờ hoặc nhận diện tải. Nếu chưa có cấu hình cassette và tải tương ứng, hệ thống lưu đúng nguồn A nhưng khóa xác nhận hoàn thành; không tự dùng cấu hình minh họa để báo khớp.
 - Danh mục cục bộ có thể thêm `cassetteSetup` với `version: 1` và `options`: bốn danh sách mệnh giá cho bốn hộp. Hộp có một lựa chọn được cố định; nhiều lựa chọn yêu cầu KSV chọn rõ, không chọn sẵn hoặc suy ngược từ nguồn A. Máy mới lưu bản cấu hình riêng; máy cũ chưa bắt đầu có nút áp dụng trong giao diện KSV. Số tờ luôn trống ban đầu. KSV có thể xác nhận số tờ và mệnh giá đã kiểm; thiếu cơ cấu số tờ chuẩn hoặc nhận diện tải vẫn chưa kết luận khớp hay cho hoàn tất máy.
+
+## Thử nghiệm tiền xử lý ảnh (Issue #4)
+- Ước lượng góc dòng chữ từ ảnh thu nhỏ tối đa 700 px, tự sửa nghiêng nhẹ khi tín hiệu đủ rõ; giữ nguyên ảnh khi góc không chắc chắn. OCR toàn trang dùng canvas mở rộng để không cắt mép; ROI DEMO giữ khung mẫu.
+- Chuẩn hóa nền theo vùng bằng phân vị sáng và nội suy; dùng làm ứng viên OCR dự phòng, không thay đổi quy tắc xác nhận dữ liệu. Không tự điền chữ số.
+- Đây chưa phải hiệu chỉnh phối cảnh bốn góc, chưa phát hiện mất góc/nhòe/chói tự động, chưa kết nối OCR với V2, chưa nghiệm thu camera thật. Kiểm thử ảnh tổng hợp không thay thế thử nghiệm thực địa. Không dùng giấy thật trên bản công khai.
+- Tham khảo: https://tesseract-ocr.github.io/tessdoc/ImproveQuality.html và https://opencv.org/blog/smart-document-scanning-with-live-ocr-using-opencv-js/ .
