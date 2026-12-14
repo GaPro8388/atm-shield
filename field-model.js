@@ -1,5 +1,5 @@
-// Bundled configurations are FICTIONAL DEMO data. Source A may be entered
-// locally from an authorization; no operational amounts are bundled here.
+// Bundled configurations are FICTIONAL DEMO data. Source A may be scanned,
+// reviewed or entered locally; no operational amounts are bundled here.
 // One ATM has four cassettes inside ONE outer sack. Its appearance identifies
 // the whole fictional plan; it does not prove the physical cash inside a sack.
 import { CONFIG, PROFILES, demoAmount, uid } from './data.js';
@@ -153,13 +153,13 @@ export function createFieldSession(workspace, options = {}) {
     throw Error('Nhóm này đã có phiên trong ngày và buổi đang chọn.');
   }
   if (!Array.isArray(authorization) || authorization.length === 0) {
-    throw Error('Cần danh sách ATM giả lập đã được xác nhận; không tự tạo phiên trống.');
+    throw Error('Cần danh sách ATM trên ủy quyền đã được soát và xác nhận; không tạo phiên trống.');
   }
   const seen = new Set();
   const atms = authorization.map(row => {
     const code = String(row.code ?? '').trim();
     if (!validCode(code)) throw Error('Mã ATM phải là dãy số hoặc mã minh họa bắt đầu DEMO-.');
-    if (seen.has(code)) throw Error('Mã ATM bị trùng trong giấy ủy quyền giả lập.');
+    if (seen.has(code)) throw Error('Mã ATM bị trùng trong giấy ủy quyền.');
     seen.add(code);
     const sack = sackFor(row.profileId);
     if (row.profileId && !sack) throw Error('Cấu hình minh họa không tồn tại.');

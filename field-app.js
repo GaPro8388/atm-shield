@@ -6,9 +6,9 @@ import {
   getFieldSession, getFieldATM, setCassetteCount, selectSack, confirmKSV,
   confirmCBGN, completeFieldATM, recheckFieldATM, evaluateATM,
   aggregatePoint, aggregateSession, closeFieldSession
-} from './field-model.js?v=authorization-7';
+} from './field-model.js?v=real-authorization-8';
 import { readFieldState, writeFieldState } from './field-store.js';
-import { openAuthorizationScanner } from './ocr-ui.js?v=121';
+import { openAuthorizationScanner } from './ocr-ui.js?v=122';
 
 const $ = selector => document.querySelector(selector);
 const main = $('#field-main');
@@ -355,6 +355,11 @@ function newSessionDialog() {
   };
 }
 
+async function beginAuthorizationScan() {
+  if(state.role!=='cbgn' && !await mutate(()=>{state.role='cbgn';}))return;
+  newSessionDialog();
+}
+
 function pointDialog(editId = null) {
   const s = session();
   if (!s || state.role !== 'cbgn' || s.closedAt) { toast('CBGN tạo và phân bổ điểm trong phiên đang mở.'); return; }
@@ -453,8 +458,7 @@ document.addEventListener('click',async event => {
   const action = button.dataset.fieldAction;
   if (action === 'close-dialog') { dialog.close();return; }
   if (action === 'scan-authorization') {
-    if(state.role!=='cbgn' && !await mutate(()=>{state.role='cbgn';}))return;
-    newSessionDialog();
+    await beginAuthorizationScan();
   }
   else if (action === 'new-session') newSessionDialog();
   else if(action==='configure-cassettes' && localCassetteSetup) {
@@ -503,9 +507,9 @@ async function checkOfflineReady() {
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-authorization-7') {
+  if (cacheName === 'atm-shield-demo-v2-real-authorization-8') {
     const cache = await caches.open(cacheName);
-    const assets = ['field.html','field-app.js?v=authorization-7','field-model.js?v=authorization-7','field-store.js','field.css?v=authorization-7','styles.css','data.js','core.js','ocr-ui.js?v=121','ocr-parser.js?v=120','document-engine.js?v=120','ocr.css?v=120'];
+    const assets = ['field.html','field-app.js?v=real-authorization-8','field-model.js?v=real-authorization-8','field-store.js','field.css?v=real-authorization-8','styles.css','data.js','core.js','ocr-ui.js?v=122','ocr-parser.js?v=122','document-engine.js?v=120','ocr.css?v=120'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);
   }
   network();
@@ -544,6 +548,11 @@ try {
   if (state.schema !== 2) throw Error('Bản lưu chưa tương thích. Không tự xóa dữ liệu.');
   if (!saved.workspace) await persist();
   render();network();setupOffline();
+  const entry=new URL(location.href);
+  if(entry.searchParams.get('scan')==='1') {
+    entry.searchParams.delete('scan');history.replaceState(null,'',entry);
+    await beginAuthorizationScan();
+  }
 } catch (error) {
   main.innerHTML = `<section class="panel"><h1>Chưa mở được bản lưu</h1><p class="note">${esc(error.message)}</p><p class="note">Dữ liệu cũ không bị xóa. Kiểm tra quyền lưu trữ của trình duyệt rồi tải lại.</p></section>`;
 }
