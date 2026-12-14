@@ -8,7 +8,7 @@ function integer(value,limit=1e12) {
   const number=Number(text.replace(/[., ]/g,''));
   return Number.isSafeInteger(number)&&number>=0&&number<=limit?number:null;
 }
-function amount(value) {
+export function parseAuthorizationAmount(value) {
   const text=normalize(value).trim().replace(/\s*(?:dong|vnd|d)\s*[:.]?$/,'').replace(/\s*:\s*$/,'').trim();
   const units=text.match(/^(?:(\d+)\s*ty\s*)?(?:(\d+)\s*trieu)?$/);
   if(units&&(units[1]||units[2]))return integer(String(Number(units[1]||0)*1e9+Number(units[2]||0)*1e6));
@@ -46,7 +46,7 @@ export function parseAuthorization(raw) {
   const groups=[...body.matchAll(/^[ \t]*[*•\-]?[ \t]*(?:loai[ \t]+may|co[ \t]+cau)[ \t]*:?[ \t]*([^\n]+?)[ \t]*:?[ \t]*$/gm)];
   if(groups.length) {
     for(const [index,heading] of groups.entries()) {
-      const value=amount(heading[1]),block=body.slice(heading.index+heading[0].length,groups[index+1]?.index??body.length);
+      const value=parseAuthorizationAmount(heading[1].split(':')[0]),block=body.slice(heading.index+heading[0].length,groups[index+1]?.index??body.length);
       const count=block.match(/(?:tong\s+so|so\s+luong|so\s+may)\s*[:=]?\s*(\d+)\s*(?:may|atm)?\b/);
       const subtotal=block.match(new RegExp('thanh\\s+tien\\s*[:=]?\\s*('+moneyToken+')(?:\\s*(?:dong|vnd|d))?\\s*[.;]?[ \\t]*(?:\\n|$)'));
       const list=block.match(/(?:tiep\s+quy\s+(?:cac\s+)?may\s+atm|(?:danh\s+sach\s+)?ma\s+(?:may\s+)?atm)[ \t]*[:=]?[ \t]*([^\n]*(?:\n[ \t]*[0-9][0-9 \t,;]*)*)/);

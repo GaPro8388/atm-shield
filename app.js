@@ -1,7 +1,7 @@
 import {CONFIG,SHAPES,COLORS,PATTERNS,initialWorkspace,makeSession,makeATM} from './data.js';
 import {money,validCount,validAmount,compute,statusOf,confirmB,confirmC,completeATM,recheck,metrics,record,report,reportCSV} from './core.js';
 import {readWorkspace,writeWorkspace} from './db.js';
-import {openAuthorizationScanner} from './ocr-ui.js?v=122';
+import {openAuthorizationScanner} from './ocr-ui.js?v=123';
 
 const $=s=>document.querySelector(s),main=$('#main'),dialog=$('#dialog');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

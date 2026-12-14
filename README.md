@@ -11,6 +11,12 @@ Chạy `npm install --ignore-scripts` rồi `npm run prepare:ocr` trước khi d
 
 Đọc nhóm **Loại máy / Cơ cấu → số máy, thành tiền, danh sách mã ATM** và bảng **Mã ATM / Số tiền**, có hoặc không có cột STT. Số máy và tổng tiền trên giấy được đọc độc lập, đối chiếu với các dòng nhận diện. Mã trùng, ký tự chưa rõ, thiếu dòng hoặc lệch tổng đều chặn tạo phiên. **Soát / sửa mã máy và số tiền** luôn có sẵn, kể cả khi chưa nhận ra bố cục; chỉ sửa theo giấy gốc, sau đó kiểm tra lại và xác nhận. Không suy ra cơ cấu cassette hoặc tải từ số tiền nguồn A.
 
+Với ảnh chụp đọc cả trang chưa khớp, bộ quét dùng vị trí từ ngữ OCR để tìm từng nhóm, ô số lượng, thành tiền, từng mã ATM và hai dòng tổng. Các vùng số được đọc lại với ảnh gốc, tương phản và lọc sắc bút xanh; hai lượt đọc phải thống nhất. Không có tọa độ, mã máy hay số tiền ngân hàng đặt sẵn. Nhóm in sẵn để trống không sinh máy; tổng số máy và tổng tiền độc lập vẫn phải khớp toàn bộ danh sách. Đọc nhầm hoặc chưa thống nhất vẫn cần soát lại, không chọn một mã chỉ vì khớp tổng tiền.
+
+Riêng ô số lượng nhóm chưa đọc rõ có thể đếm từ danh sách mã đã đọc, chỉ khi thành tiền nhóm đọc độc lập đúng bằng số mã nhân tiền mỗi máy và không có số lượng đọc được mâu thuẫn. Giao diện ghi rõ trường hợp này để cán bộ soát lại ô số lượng. Không áp dụng cách này cho mã máy, tiền mỗi máy hoặc hai dòng tổng cuối giấy.
+
+`python tests/photographic_authorization_browser.py` kiểm ảnh giả lập nghiêng có nét khoanh/gạch và nhóm trống. Ảnh thật do người dùng cung cấp được kiểm riêng cục bộ; ảnh, OCR gốc và kết quả nghiệp vụ không đưa vào repository hoặc artifact CI.
+
 Kiểm thử ảnh không có DEMO: `python tests/real_authorization_browser.py` dùng ảnh tổng hợp 6 nhóm / 12 mã, kiểm đúng từng cặp mã-số tiền và tạo phiên. Đây là fixture hư cấu, không phải nghiệm thu ảnh nghiệp vụ của người dùng. Chưa kiểm thử camera iPhone/Android thật hoặc mọi mẫu giấy; bố cục chưa đọc được cần soát theo giấy gốc. Trang V1 dẫn sang V2 để tạo phiên mới; nút quét mẫu V1 chỉ giữ cho checklist mô phỏng cũ.
 
 Lịch sử V1.1.1: chọn vùng ảnh, tăng tương phản cục bộ, thử lại chế độ nhận diện bố cục khác nếu kết quả chưa hợp lệ. Văn bản OCR đặt trong mục chỉnh lỗi.

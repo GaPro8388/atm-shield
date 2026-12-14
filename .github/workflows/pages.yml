@@ -36,6 +36,7 @@ jobs:
           python tests/field_browser.py
           python tests/field_ocr_browser.py
           python tests/real_authorization_browser.py
+          python tests/photographic_authorization_browser.py
       - name: Upload field interface review evidence
         uses: actions/upload-artifact@v4
         with:
@@ -62,7 +63,7 @@ jobs:
         run: |
           mkdir public
           cp index.html styles.css app.js core.js data.js db.js sw.js icon.svg manifest.webmanifest .nojekyll public/
-          cp ocr-parser.js ocr-ui.js document-engine.js ocr.css public/
+          cp ocr-parser.js ocr-ui.js authorization-layout.js document-engine.js ocr.css public/
           cp field.html field.css field-app.js field-model.js field-store.js public/
           cp -r icons vendor public/
       - uses: actions/upload-pages-artifact@v3
