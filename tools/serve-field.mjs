@@ -10,7 +10,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const prefix = '/atm-shield/';
 const files = new Set([
   'index.html','styles.css','app.js','core.js','data.js','db.js','sw.js',
-  'ocr-parser.js','ocr-ui.js','document-engine.js','ocr.css',
+  'ocr-parser.js','ocr-ui.js','authorization-layout.js','document-engine.js','ocr.css',
   'field.html','field.css','field-app.js','field-model.js','field-store.js',
   'icon.svg','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'
 ]);

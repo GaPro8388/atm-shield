@@ -1,0 +1,188 @@
+// Dynamic word coordinates from OCR, not fixed coordinates or bank presets.
+import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=123';
+const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
+const midpoint=line=>(line.bbox.y0+line.bbox.y1)/2;
+const words=line=>(line?.words||[]).filter(word=>word.bbox&&word.text?.trim());
+const afterColon=line=>{
+  const items=words(line),index=items.findIndex(word=>/[:=]/.test(word.text));
+  return index>=0?items[index]:null;
+};
+function mergeVisualRow(anchor,lines,tag) {
+  if(!anchor)return null;
+  const original=words(anchor);
+  if(!original.length)return anchor;
+  const reference=tag==='total'?afterColon(anchor):original.find(word=>tag.test(norm(word.text)));
+  if(!reference)return anchor;
+  const b=reference.bbox,center=(b.y0+b.y1)/2,tolerance=(b.y1-b.y0)*.95;
+  const selected=[...original],keys=new Set(original.map(word=>JSON.stringify(word.bbox)+word.text));
+  for(const line of lines)for(const word of words(line)) {
+    const key=JSON.stringify(word.bbox)+word.text;
+    if(!keys.has(key)&&Math.abs((word.bbox.y0+word.bbox.y1)/2-center)<=tolerance) {
+      selected.push(word);keys.add(key);
+    }
+  }
+  selected.sort((a,b)=>a.bbox.x0-b.bbox.x0);
+  return {...anchor,words:selected,text:selected.map(word=>word.text).join(' ')};
+}
+
+export function detectAuthorizationLayout(data) {
+  const lines=(data?.blocks||[]).flatMap(block=>(block.paragraphs||[]).flatMap(paragraph=>paragraph.lines||[]))
+    .filter(line=>line.bbox).sort((a,b)=>midpoint(a)-midpoint(b));
+  const headings=lines.filter(line=>/^(?:[*•=\-]\s*)?(?:loai\s+may|co\s+cau)\b/.test(norm(line.text))&&/\d/.test(line.text));
+  if(!headings.length||headings.length>20)return null;
+  const last=midpoint(headings.at(-1));
+  const totalCount=lines.find(line=>midpoint(line)>last&&/^tong.*(?:loai.*may|so\s+may)/.test(norm(line.text)));
+  const totalMoney=lines.find(line=>midpoint(line)>last&&/^tong\s+tien\b/.test(norm(line.text)));
+  if(!totalCount||!totalMoney)return null;
+  const end=Math.min(midpoint(totalCount),midpoint(totalMoney));
+  const groups=headings.map((heading,index)=>{
+    const top=midpoint(heading),bottom=headings[index+1]?midpoint(headings[index+1]):end;
+    const members=lines.filter(line=>midpoint(line)>top&&midpoint(line)<bottom);
+    return {heading,
+      count:mergeVisualRow(members.find(line=>/tong\s*so\b/.test(norm(line.text))),members,/^(?:so|tongso)[:=]?$/),
+      ids:mergeVisualRow(members.find(line=>/^(?:tiep\s+quy|ma\s+(?:may\s+)?atm)/.test(norm(line.text))),members,/^(?:atm|aim)[:.]?$/),
+      subtotal:mergeVisualRow(members.find(line=>/thanh\s+tien/.test(norm(line.text))),members,/^tien[:=]?$/)};
+  });
+  if(groups.some(group=>!group.count||!group.ids||!group.subtotal))return null;
+  return {groups,totalCount:mergeVisualRow(totalCount,lines,'total'),totalMoney:mergeVisualRow(totalMoney,lines,'total')};
+}
+
+// Two pixel preparations or segmentation passes must agree. Do not resolve digits by
+// choosing whichever list happens to fit the amount or expected machine count.
+export function numericConsensus(readings,{money=false}={}) {
+  const counts=new Map();
+  for(const reading of readings) {
+    const raw=String(reading?.text??'').trim();
+    let value;
+    if(raw==='')value='';
+    else if(money&&/^(?:\d+|\d{1,3}([., ])\d{3}(?:\1\d{3})*)$/.test(raw))value=raw.replace(/[., ]/g,'');
+    else if(!money&&/^\d{1,12}$/.test(raw))value=raw;
+    else continue;
+    counts.set(value,(counts.get(value)||0)+1);
+  }
+  // Empty OCR is an abstention when another pass saw a numeric value.
+  if([...counts.keys()].some(value=>value!==''))counts.delete('');
+  const agreed=[...counts].filter(([,count])=>count>=2);
+  return agreed.length===1?{ok:true,value:agreed[0][0]}:{ok:false,value:null};
+}
+
+export function resolveGroupCount(reading,{amount,subtotal,ids}) {
+  if(reading.ok&&reading.value!=='')return {...reading,derived:false};
+  const count=ids.length;
+  if(!count||new Set(ids).size!==count||!amount||!subtotal.ok||!/^\d+$/.test(subtotal.value??''))return {...reading,derived:false};
+  // This derives a group cardinality, never an ATM code or a monetary value.
+  // A conflicting visible count must not be overridden by this calculation.
+  if((reading.candidates||[]).some(value=>Number(value)!==count))return {...reading,derived:false};
+  if(amount*count!==Number(subtotal.value))return {...reading,derived:false};
+  return {ok:true,value:String(count),derived:true};
+}
+
+function crop(source,rectangle,variant) {
+  const x=Math.max(0,Math.floor(rectangle.x)),y=Math.max(0,Math.floor(rectangle.y));
+  const width=Math.min(source.width-x,Math.ceil(rectangle.width));
+  const height=Math.min(source.height-y,Math.ceil(rectangle.height));
+  if(width<2||height<2)return null;
+  const local=document.createElement('canvas');local.width=width;local.height=height;
+  const ctx=local.getContext('2d',{willReadFrequently:true});ctx.drawImage(source,x,y,width,height,0,0,width,height);
+  if(variant!=='raw') {
+    const pixels=ctx.getImageData(0,0,width,height),d=pixels.data;
+    for(let i=0;i<d.length;i+=4) {
+      // Printed black ink and blue pen differ in chroma. This only prepares
+      // pixels; it does not replace characters or fill missing ATM numbers.
+      const intensity=variant==='blue'?d[i+2]+2*Math.max(0,d[i+2]-d[i]):Math.max(d[i],d[i+1],d[i+2]);
+      const value=intensity<(variant==='blue'?220:180)?0:255;
+      d[i]=d[i+1]=d[i+2]=value;
+    }
+    ctx.putImageData(pixels,0,0);
+  }
+  const output=document.createElement('canvas');output.width=width*4;output.height=height*4;
+  output.getContext('2d').drawImage(local,0,0,output.width,output.height);
+  return output;
+}
+
+function numberRectangle(line,{total=false,money=false}={}) {
+  const items=words(line);
+  let label;
+  if(money) {
+    const index=items.findIndex(word=>/^tien[:=]?$/i.test(norm(word.text)));
+    label=total?afterColon(line):index>=0?items[index]:null;
+  } else label=total?afterColon(line):items.find(word=>/^(?:so|tongso)[:=]?$/.test(norm(word.text)));
+  if(!label)return null;
+  const unit=items.find(word=>word.bbox.x0>label.bbox.x1&&
+    (money?/^dong[.,:]?$/.test(norm(word.text)):/^(?:may|my)[.,:]?$/.test(norm(word.text))));
+  if(!unit)return null;
+  const candidates=items.filter(word=>word.bbox.x0>=label.bbox.x1&&word.bbox.x1<=unit.bbox.x0&&(!money||/\d/.test(word.text)));
+  if(candidates.length) {
+    const left=Math.min(...candidates.map(word=>word.bbox.x0)),top=Math.min(...candidates.map(word=>word.bbox.y0));
+    const right=Math.max(...candidates.map(word=>word.bbox.x1)),bottom=Math.max(...candidates.map(word=>word.bbox.y1));
+    return {x:left-4,y:top-4,width:right-left+8,height:bottom-top+8};
+  }
+  const a=label.bbox,b=unit.bbox,h=Math.max(a.y1-a.y0,b.y1-b.y0);
+  return {x:a.x1+h*.15,y:Math.min(a.y0,b.y0)-h*.08,width:b.x0-a.x1-h*.3,height:Math.max(a.y1,b.y1)-Math.min(a.y0,b.y0)+h*.16};
+}
+
+export async function readAuthorizationLayout(source,data,recognize,onProgress=()=>{}) {
+  const layout=detectAuthorizationLayout(data);
+  if(!layout)return null;
+  let done=0;
+  const readNumber=async(rectangle,{money=false,word=false,required=false}={})=>{
+    if(!rectangle)return {ok:false,value:null};
+    const readings=[];
+    for(const mode of !word&&!money?['8','7','11','10']:['8']) {
+      for(const variant of ['raw','binary','blue']) {
+        const image=crop(source,rectangle,variant);if(!image)return {ok:false,value:null};
+        const next=await recognize(image,mode,{tessedit_char_whitelist:'0123456789'});
+        if(required&&!next.text?.trim())continue;
+        readings.push(next);const consensus=numericConsensus(readings,{money});
+        if(consensus.ok)return consensus;
+      }
+    }
+    return {ok:false,value:null,candidates:[...new Set(readings.map(reading=>String(reading.text??'').trim()).filter(value=>/^\d+$/.test(value)))]};
+  };
+  const groups=[],issues=[],notices=[];
+  for(const [index,group] of layout.groups.entries()) {
+    const title=norm(group.heading.text).replace(/^(?:[*•=\-]\s*)?(?:loai\s+may|co\s+cau)\s*:?\s*/,'').split(':')[0].trim();
+    const amount=parseAuthorizationAmount(title);
+    const label=words(group.ids).find(word=>/^(?:atm|aim)[:.]?$/.test(norm(word.text)));
+    const candidates=label?words(group.ids).filter(word=>word.bbox.x0>label.bbox.x1&&/[a-z0-9]/i.test(norm(word.text))).sort((a,b)=>a.bbox.x0-b.bbox.x0):[];
+    const amountLabel=words(group.subtotal).find(word=>/^tien[:=]?$/.test(norm(word.text)));
+    const countLabel=words(group.count).find(word=>/^(?:so|tongso)[:=]?$/.test(norm(word.text)));
+    const amountInk=amountLabel&&words(group.subtotal).some(word=>word.bbox.x0>amountLabel.bbox.x1&&/\d/.test(word.text));
+    const countInk=countLabel&&words(group.count).some(word=>word.bbox.x0>countLabel.bbox.x1&&(!amountLabel||word.bbox.x1<amountLabel.bbox.x0)&&/\d/.test(word.text));
+    // Printed blank templates are not machines. The independently read grand
+    // count and total must still account for every nonempty group.
+    if(label&&!candidates.length&&!amountInk&&!countInk) {
+      groups.push({amount,count:'',subtotal:'',ids:[]});onProgress(++done/(layout.groups.length+2));continue;
+    }
+    let count=await readNumber(numberRectangle(group.count),{required:true});
+    const subtotal=await readNumber(numberRectangle(group.subtotal,{money:true}),{money:true,required:true});
+    const ids=[];
+    if(!label)issues.push('Nhóm '+(index+1)+': chưa xác định rõ vùng mã máy.');
+    else {
+      const b=label.bbox,h=b.y1-b.y0;
+      for(const candidate of candidates) {
+        const box=candidate.bbox;
+        const result=await readNumber({x:box.x0-4,y:b.y0-h*.5,width:box.x1-box.x0+8,height:h*1.65},{word:true});
+        if(!result.ok)issues.push('Nhóm '+(index+1)+': có mã máy chưa được hai lượt đọc thống nhất.');
+        else if(result.value)ids.push(result.value);
+      }
+    }
+    count=resolveGroupCount(count,{amount,subtotal,ids});
+    if(count.derived)notices.push('Nhóm '+(index+1)+': ô số lượng chưa đọc rõ; đã đếm mã ATM và đối chiếu với thành tiền nhóm. Soát lại số lượng trên giấy trước khi xác nhận.');
+    if(!count.ok||!subtotal.ok)issues.push('Nhóm '+(index+1)+': cần soát lại số máy hoặc thành tiền.');
+    if(!amount)issues.push('Nhóm '+(index+1)+': chưa đọc rõ số tiền mỗi máy.');
+    groups.push({amount,count:count.value,subtotal:subtotal.value,ids,derivedCount:count.derived});
+    onProgress(++done/(layout.groups.length+2));
+  }
+  const count=await readNumber(numberRectangle(layout.totalCount,{total:true}),{required:true});onProgress(++done/(layout.groups.length+2));
+  const total=await readNumber(numberRectangle(layout.totalMoney,{total:true,money:true}),{money:true,required:true});onProgress(1);
+  if(!count.ok||!count.value||!total.ok||!total.value)issues.push('Chưa đọc thống nhất hai dòng tổng trên giấy.');
+  const text=[...groups.flatMap(group=>[
+    `Loại máy ${group.amount??'?'} đồng:`,
+    `Tổng số: ${group.count??'?'} máy${group.derivedCount?' (đếm từ danh sách, đối chiếu thành tiền)':''}. Thành tiền: ${group.subtotal??'?'} đồng.`,
+    `Tiếp quỹ các máy ATM: ${group.ids.join(' ')}`
+  ]),`Tổng số máy: ${count.value??'?'}`,`Tổng tiền: ${total.value??'?'} đồng`].join('\n');
+  const result=parseAuthorization(text);
+  result.warnings.push(...issues);result.ok=result.warnings.length===0;
+  return {...result,text,notices,recognitionMode:'word-regions'};
+}
