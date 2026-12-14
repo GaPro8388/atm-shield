@@ -146,3 +146,6 @@
 @media(hover:none) and (pointer:coarse) {
   .field-context select,.field-auth-table input,.field-auth-table select,.cassette-table [data-field-denomination] { font-size:16px; }
 }
+/* The manual authorization list is a secondary fallback inside the scan flow. */
+.field-manual-fields{border:0;padding:0;margin:0;min-width:0}
+.field-app .ocr-box .actions .button{flex:1 1 140px}

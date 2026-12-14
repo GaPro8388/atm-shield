@@ -14,7 +14,8 @@ const files = new Set([
   'field.html','field.css','field-app.js','field-model.js','field-store.js',
   'icon.svg','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'
 ]);
-const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.png':'image/png', '.webmanifest':'application/manifest+json' };
+const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.svg':'image/svg+xml', '.png':'image/png', '.webmanifest':'application/manifest+json', '.wasm':'application/wasm', '.gz':'application/gzip' };
+const ocrAsset = /^vendor\/ocr\/(?:tesseract\.min\.js|worker\.min\.js|core\/tesseract-core(?:-simd)?(?:-lstm)?\.wasm(?:\.js)?|lang\/(?:eng|vie)\.traineddata\.gz)$/;
 const port = Number(process.env.ATM_SHIELD_PREVIEW_PORT || 8787);
 
 createServer(async (request, response) => {
@@ -23,7 +24,7 @@ createServer(async (request, response) => {
     const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     if (path === '/') { response.writeHead(302, { Location:prefix+'field.html' }).end();return; }
     const file = path.startsWith(prefix) ? path.slice(prefix.length) || 'index.html' : '';
-    if (!files.has(file)) { response.writeHead(404).end('Not found');return; }
+    if (!files.has(file) && !ocrAsset.test(file)) { response.writeHead(404).end('Not found');return; }
     const absolute = resolve(root, file);
     if (file === 'field.html') {
       let html = await readFile(absolute,'utf8');

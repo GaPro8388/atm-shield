@@ -115,6 +115,7 @@ try:
         screenshot(page, 'home-390.png')
 
         page.get_by_role('button', name='Tạo phiên tiếp quỹ', exact=True).click()
+        page.locator('#field-manual-auth summary').click()
         assert page.locator('[data-auth-amount]').count() == 1
         assert page.locator('[data-auth-amount]').input_value() == ''
         assert page.locator('[data-auth-profile]').count() == 0, 'Source A is a free amount, not the three demo prices'
@@ -257,6 +258,7 @@ try:
         page.locator('[data-field-nav="home"]').click()
         page.get_by_role('button', name='Tạo phiên tiếp quỹ', exact=True).click()
         page.locator('[name="group"]').select_option('G2')
+        page.locator('#field-manual-auth summary').click()
         page.locator('[data-auth-code]').fill('990001')
         page.locator('[data-auth-amount]').fill('123.456.789')
         page.get_by_role('button', name='+ Thêm máy', exact=True).click()
@@ -265,6 +267,9 @@ try:
         assert '358.024.680' in page.locator('#field-auth-total').inner_text()
         page.get_by_role('button', name='Nạp dữ liệu minh họa', exact=True).click()
         assert page.locator('[data-auth-amount]').first.input_value() == '123.456.789', 'Demo samples never overwrite entered authorization data'
+        page.locator('#field-scan-auth').click()
+        assert 'đang có dữ liệu' in page.locator('#field-dialog-error').inner_text()
+        assert page.locator('[data-auth-amount]').first.input_value() == '123.456.789'
         screenshot(page, 'manual-source-a-390.png')
         page.locator('#field-a-agree').check()
         page.get_by_role('button', name='Xác nhận & tạo phiên', exact=True).click()
@@ -300,6 +305,7 @@ try:
         # Refresh after worker installation so the catalog entry is cached for navigation.
         catalog_page.reload();catalog_page.wait_for_selector('.field-home-cards')
         catalog_page.get_by_role('button', name='Tạo phiên tiếp quỹ', exact=True).click()
+        catalog_page.locator('#field-manual-auth summary').click()
         assert catalog_page.locator('[data-auth-structure]').input_value() == ''
         assert catalog_page.locator('[data-auth-amount]').input_value() == ''
         options = catalog_page.locator('[data-auth-structure] option').evaluate_all('nodes=>nodes.map(n=>n.value).filter(v=>v && v!=="custom")')
