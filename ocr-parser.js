@@ -1,41 +1,99 @@
-// Public demonstration only. No operational data or bag conventions.
-const normalize=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase();
-const integer=s=>{const t=String(s).trim();if(!/^(?:\d+|\d{1,3}(?:[.,]\d{3})+)$/.test(t))return null;const n=Number(t.replace(/[.,]/g,''));return Number.isSafeInteger(n)&&n>=0&&n<=1e12?n:null;};
-function amount(s){const t=normalize(s).trim().replace(/\s+(?:dong|vnd)\s*[:.]?$/,'').replace(/\s*:\s*$/,'').trim();const m=t.match(/^(?:(\d+)\s*ty\s*)?(?:(\d+)\s*trieu)?$/);if(m&&(m[1]||m[2]))return integer(String(Number(m[1]||0)*1e9+Number(m[2]||0)*1e6));return integer(t);}
-const moneyToken='([0-9][0-9.,]*)';
+// Authorization parsing is local. Fixtures contain invented data only.
+const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').replace(/\u00a0/g,' ').replace(/[–—]/g,'-').toLowerCase();
+const moneyToken='(?:[0-9]{1,3}(?:[., ][0-9]{3})+|[0-9]+)';
+const MAX_TOTAL=500e12;
+function integer(value,limit=1e12) {
+  const text=String(value??'').trim();
+  if(!/^(?:\d+|\d{1,3}([., ])\d{3}(?:\1\d{3})*)$/.test(text))return null;
+  const number=Number(text.replace(/[., ]/g,''));
+  return Number.isSafeInteger(number)&&number>=0&&number<=limit?number:null;
+}
+function amount(value) {
+  const text=normalize(value).trim().replace(/\s*(?:dong|vnd|d)\s*[:.]?$/,'').replace(/\s*:\s*$/,'').trim();
+  const units=text.match(/^(?:(\d+)\s*ty\s*)?(?:(\d+)\s*trieu)?$/);
+  if(units&&(units[1]||units[2]))return integer(String(Number(units[1]||0)*1e9+Number(units[2]||0)*1e6));
+  return integer(text);
+}
 export const SAMPLE=['GIẤY ỦY QUYỀN VẬN CHUYỂN TIỀN - DEMO GIẢ LẬP','Loại máy 91 triệu đồng:','Tổng số: 2 máy. Thành tiền: 182.000.000 đồng.','Tiếp quỹ các máy ATM: 901 902','Loại máy 88 triệu đồng:','Tổng số: 1 máy. Thành tiền: 88.000.000 đồng.','Tiếp quỹ các máy ATM: 903','Tổng các loại máy ATM cần tiếp quỹ là: 3 Máy.','Tổng tiền đi tiếp quỹ các máy ATM là: 270.000.000 đồng.'].join('\n');
-export function parseAuthorization(raw){
- const t=normalize(raw).replace(/\r/g,'').replace(/[–—]/g,'-');const warnings=[],rows=[],seen=new Set();
- if(!/\bdemo\b/.test(t))warnings.push('Chỉ nhận tài liệu giả lập có chữ DEMO. Không dùng giấy ủy quyền thật trên bản công khai.');
- const countMatch=t.match(/tong\s+cac\s+loai\s+may\s+atm\s+can\s+tiep\s+quy\s+la\s*:\s*(\d+)\s*may/);
- const totalMatch=t.match(new RegExp('tong\\s+tien\\s+di\\s+tiep\\s+quy\\s+cac\\s+may\\s+atm\\s+la\\s*:\\s*'+moneyToken+'\\s*(?:dong|vnd)'));
- const declaredCount=countMatch?integer(countMatch[1]):null,declaredTotal=totalMatch?integer(totalMatch[1]):null;
- const body=t.split(/tong\s+cac\s+loai\s+may\s+atm\s+can\s+tiep\s+quy/)[0];
- const groups=[...body.matchAll(/^[ \t]*[*•\-]?[ \t]*loai[ \t]+may[ \t]+([^:\n]+?)[ \t]*:?[ \t]*$/gm)];if(!groups.length)warnings.push('Không tìm thấy nhóm cơ cấu.');
- for(let i=0;i<groups.length;i++){
-  const h=groups[i],v=amount(h[1]),block=body.slice(h.index+h[0].length,groups[i+1]?.index??body.length);
-  const c=block.match(/tong\s+so\s*:\s*(\d+)\s*may/),sum=block.match(new RegExp('thanh\\s+tien\\s*:\\s*'+moneyToken+'\\s*(?:dong|vnd)'));
-  const list=block.match(/tiep\s+quy\s+cac\s+may\s+atm[ \t]*:?[ \t]*([^\n]*(?:\n[ \t]*[0-9][0-9 \t,;]*)*)/);
-  const ids=(list?.[1]||'').trim();
-  if(!c&&!sum&&!ids)continue;
-  const label='Nhóm '+(i+1);const count=c?integer(c[1]):null,subtotal=sum?integer(sum[1]):null;
-  if(!v){warnings.push(label+': số tiền mỗi máy không đọc được.');continue;}
-  if(!ids||!/^\d{1,12}(?:[\s,;]+\d{1,12})*$/.test(ids))warnings.push(label+': danh sách mã máy thiếu hoặc có ký tự không chắc chắn.');
-  const codes=ids.split(/[\s,;]+/).filter(x=>/^\d{1,12}$/.test(x));if(count!==codes.length)warnings.push(label+': số máy không khớp danh sách.');if(subtotal!==v*codes.length)warnings.push(label+': thành tiền nhóm không khớp.');
-  for(const id of codes){const code='DEMO-'+id;if(seen.has(code))warnings.push('Mã máy trùng: '+code);seen.add(code);rows.push({code,amount:v});}
- }
- const computedTotal=rows.reduce((s,r)=>s+r.amount,0);if(!rows.length||rows.length>500)warnings.push('Danh sách phải có 1–500 máy.');
- if(declaredCount!==rows.length)warnings.push('Tổng số máy không khớp hoặc chưa đọc được.');if(declaredTotal!==computedTotal)warnings.push('Tổng tiền không khớp hoặc chưa đọc được.');
- return {rows,declaredCount,declaredTotal,computedTotal,warnings,demo:/\bdemo\b/.test(t),ok:warnings.length===0};
+
+// Totals are read independently from the paper, never filled from the rows.
+function printedTotals(text,warnings) {
+  const counts=[],totals=[];
+  let footer=text.length;
+  for(const match of text.matchAll(/^.*$/gm)) {
+    const line=match[0].trim();
+    const count=line.match(/^(?:tong\s+cac\s+loai\s+may\s+atm\s+can\s+tiep\s+quy(?:\s+la)?|tong\s+so\s+may(?:\s+atm)?)\s*[:=]?\s*(\d+)\s*(?:may|atm)?\b/)
+      ||line.match(/^tong\s+cong\s*[:=]?\s*(\d+)\s*(?:may|atm)\b/);
+    const total=line.match(new RegExp('^(?:tong\\s+tien(?:\\s+(?:di\\s+)?tiep\\s+quy(?:\\s+cac\\s+may\\s+atm)?)?(?:\\s+la)?|tong\\s+cong(?:\\s+tien)?)\\s*[:=]?\\s*('+moneyToken+')(?:\\s*(?:dong|vnd|d))?\\s*[.;]?\\s*$'));
+    if(count){counts.push(integer(count[1],500));footer=Math.min(footer,match.index);}
+    if(total){totals.push(integer(total[1],MAX_TOTAL));footer=Math.min(footer,match.index);}
+  }
+  if(counts.length>1)warnings.push('Có nhiều dòng tổng số máy; cần soát lại theo giấy gốc.');
+  if(totals.length>1)warnings.push('Có nhiều dòng tổng tiền; cần soát lại theo giấy gốc.');
+  return {declaredCount:counts.length===1?counts[0]:null,declaredTotal:totals.length===1?totals[0]:null,footer};
 }
 
-export function validateReview(rows,declaredCount,declaredTotal,demo){
- const warnings=[],seen=new Set(),clean=[];
- if(!demo)warnings.push('Chỉ sử dụng tài liệu giả lập có chữ DEMO.');
- for(const r of rows){const code=String(r.code).trim().replace(/^DEMO-/,'');const value=integer(r.amount);if(!/^\d{1,12}$/.test(code)||!value){warnings.push('Có dòng thiếu mã ATM hoặc cơ cấu hợp lệ.');continue;}if(seen.has(code))warnings.push('Mã máy trùng.');seen.add(code);clean.push({code:'DEMO-'+code,amount:value});}
- const total=clean.reduce((a,r)=>a+r.amount,0);
- if(!clean.length||clean.length>500)warnings.push('Cần 1–500 máy.');
- if(integer(declaredCount)!==clean.length)warnings.push('Tổng số máy chưa khớp giấy mẫu.');
- if(integer(declaredTotal)!==total)warnings.push('Tổng tiền chưa khớp giấy mẫu.');
- return {rows:clean,computedTotal:total,warnings,ok:warnings.length===0};
+export function parseAuthorization(raw) {
+  const text=normalize(raw).replace(/\r/g,''),warnings=[],rows=[],seen=new Set();
+  const demo=/\bdemo\b/.test(text);
+  const {declaredCount,declaredTotal,footer}=printedTotals(text,warnings);
+  const body=text.slice(0,footer);
+  const add=(id,value)=>{
+    const code=(demo?'DEMO-':'')+id;
+    if(seen.has(code))warnings.push('Mã máy trùng: '+code);
+    seen.add(code);rows.push({code,amount:value});
+  };
+  const groups=[...body.matchAll(/^[ \t]*[*•\-]?[ \t]*(?:loai[ \t]+may|co[ \t]+cau)[ \t]*:?[ \t]*([^\n]+?)[ \t]*:?[ \t]*$/gm)];
+  if(groups.length) {
+    for(const [index,heading] of groups.entries()) {
+      const value=amount(heading[1]),block=body.slice(heading.index+heading[0].length,groups[index+1]?.index??body.length);
+      const count=block.match(/(?:tong\s+so|so\s+luong|so\s+may)\s*[:=]?\s*(\d+)\s*(?:may|atm)?\b/);
+      const subtotal=block.match(new RegExp('thanh\\s+tien\\s*[:=]?\\s*('+moneyToken+')(?:\\s*(?:dong|vnd|d))?\\s*[.;]?[ \\t]*(?:\\n|$)'));
+      const list=block.match(/(?:tiep\s+quy\s+(?:cac\s+)?may\s+atm|(?:danh\s+sach\s+)?ma\s+(?:may\s+)?atm)[ \t]*[:=]?[ \t]*([^\n]*(?:\n[ \t]*[0-9][0-9 \t,;]*)*)/);
+      const ids=(list?.[1]||'').trim(),label='Nhóm '+(index+1);
+      if(!count&&!subtotal&&!ids)continue;
+      if(!value){warnings.push(label+': chưa đọc rõ số tiền mỗi máy.');continue;}
+      const number=count?integer(count[1],500):null,sum=subtotal?integer(subtotal[1],MAX_TOTAL):null;
+      if(number===0&&sum===0&&!ids)continue;
+      if(!ids||!/^\d{1,12}(?:[\s,;]+\d{1,12})*$/.test(ids))warnings.push(label+': danh sách mã máy thiếu hoặc có ký tự chưa rõ.');
+      const codes=ids.split(/[\s,;]+/).filter(id=>/^\d{1,12}$/.test(id));
+      if(number!==codes.length)warnings.push(label+': số máy không khớp danh sách.');
+      if(sum!==value*codes.length)warnings.push(label+': thành tiền nhóm không khớp.');
+      for(const id of codes)add(id,value);
+    }
+  } else {
+    // A row table is accepted only after its ATM-code and amount header.
+    const lines=body.split('\n');
+    const header=lines.findIndex(line=>/(?:ma|so)\s+(?:may\s+)?atm/.test(line)&&/(?:so\s+tien|thanh\s+tien)/.test(line));
+    if(header<0)warnings.push('Chưa nhận ra nhóm cơ cấu hoặc bảng mã ATM / số tiền. Soát bảng kết quả theo giấy gốc.');
+    else for(const line of lines.slice(header+1)) {
+      const clean=line.replace(/\|/g,' ').trim();
+      if(!clean||/^[\s\-+]+$/.test(clean))continue;
+      const indexed=/\bstt\b/.test(lines[header]);
+      const match=clean.match(new RegExp('^'+(indexed?'[0-9]{1,3}\\s+':'')+'([0-9]{1,12})\\s+('+moneyToken+')(?:\\s*(?:dong|vnd|d))?\\s*$'));
+      if(match&&integer(match[2])>0)add(match[1],integer(match[2]));
+      else if(/^\d/.test(clean))warnings.push('Có dòng trong bảng chưa đọc rõ mã máy hoặc số tiền.');
+    }
+  }
+  const computedTotal=rows.reduce((sum,row)=>sum+row.amount,0);
+  if(!rows.length||rows.length>500)warnings.push('Danh sách phải có 1–500 máy.');
+  if(declaredCount!==rows.length)warnings.push('Tổng số máy không khớp hoặc chưa đọc được.');
+  if(declaredTotal!==computedTotal)warnings.push('Tổng tiền không khớp hoặc chưa đọc được.');
+  return {rows,declaredCount,declaredTotal,computedTotal,warnings,demo,ok:warnings.length===0};
+}
+
+export function validateReview(rows,declaredCount,declaredTotal,demo=false) {
+  const warnings=[],seen=new Set(),clean=[];
+  for(const row of rows) {
+    const code=String(row.code??'').trim().replace(/^DEMO-/,''),value=integer(row.amount);
+    if(!/^\d{1,12}$/.test(code)||!value){warnings.push('Có dòng thiếu mã ATM hoặc số tiền hợp lệ.');continue;}
+    if(seen.has(code))warnings.push('Mã máy trùng.');
+    seen.add(code);clean.push({code:(demo?'DEMO-':'')+code,amount:value});
+  }
+  const computedTotal=clean.reduce((sum,row)=>sum+row.amount,0);
+  if(!clean.length||clean.length>500)warnings.push('Cần 1–500 máy.');
+  const count=integer(declaredCount,500),total=integer(declaredTotal,MAX_TOTAL);
+  if(count!==clean.length)warnings.push('Tổng số máy chưa khớp giấy gốc.');
+  if(total!==computedTotal)warnings.push('Tổng tiền chưa khớp giấy gốc.');
+  return {rows:clean,declaredCount:count,declaredTotal:total,computedTotal,warnings,demo,ok:warnings.length===0};
 }
