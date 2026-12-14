@@ -53,7 +53,10 @@ try:
 
         def start_scan():
             page.locator('[data-field-nav="home"]').click()
-            page.get_by_role('button', name='Tạo phiên tiếp quỹ', exact=True).click()
+            scan = page.get_by_role('button', name='Quét giấy ủy quyền', exact=True)
+            assert scan.is_visible()
+            assert scan.bounding_box()['y'] < 500, 'Scan must be visible near the top of mobile home'
+            scan.click()
             assert not page.locator('#field-manual-auth').evaluate('d=>d.open')
             assert not page.locator('[data-auth-code]').is_visible()
             page.locator('[name="name"]').fill('Phiên quét đầu ngày')
@@ -69,7 +72,10 @@ try:
         start_scan()
         page.get_by_role('button', name='Đóng', exact=True).click()
         assert page.evaluate(READ_RECORD, 'v2-field')['workspace']['sessions'] == []
+        page.locator('[data-field-role="ksv"]').click()
+        page.wait_for_function("document.querySelector('[data-field-role=ksv]').classList.contains('active')")
         start_scan()
+        assert page.evaluate(READ_RECORD, 'v2-field')['workspace']['role'] == 'cbgn'
         page.locator('#ocr-demo').click()
         page.locator('#ocr-advanced summary').click()
         text = page.locator('#ocr-text').input_value()

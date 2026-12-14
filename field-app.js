@@ -6,7 +6,7 @@ import {
   getFieldSession, getFieldATM, setCassetteCount, selectSack, confirmKSV,
   confirmCBGN, completeFieldATM, recheckFieldATM, evaluateATM,
   aggregatePoint, aggregateSession, closeFieldSession
-} from './field-model.js?v=authorization-6';
+} from './field-model.js?v=authorization-7';
 import { readFieldState, writeFieldState } from './field-store.js';
 import { openAuthorizationScanner } from './ocr-ui.js?v=121';
 
@@ -149,7 +149,7 @@ function fieldStats(s) {
 }
 
 function home() {
-  return `<div class="field-heading"><div><div class="field-kicker">MỘT ĐIỂM · NHIỀU MÁY · KIỂM SOÁT RIÊNG</div><h1>Đúng tải, đúng máy.<br>Rõ từng điểm nạp.</h1><p>Chọn điểm và máy ATM trước khi kiểm soát. Mỗi máy dùng một tải chứa đủ bốn cassette.</p></div><div class="field-home-art">${sackArt()}</div></div>${contextPicker()}${fieldStats(session())}<div class="field-home-cards"><button class="feature purple" data-field-action="role-ksv">${icon('ksv')}<strong>Giao diện KSV</strong><small>Nhập bốn cassette của từng máy</small></button><button class="feature blue" data-field-action="role-cbgn">${icon('cbgn')}<strong>Giao diện CBGN</strong><small>Chọn một tải tại điểm nạp</small></button></div><div class="actions"><button class="button" data-field-action="new-session">${icon('plus')}Tạo phiên tiếp quỹ</button><button class="button secondary" data-field-action="points">${icon('points')}Điểm tiếp quỹ</button></div><div class="field-principle">${sackArt()}<div><strong>1 máy ATM = 4 cassette = 1 tải</strong><p>CBGN chọn tải cho đúng máy tại điểm nạp. Hai vai xác nhận độc lập; không gợi ý số tiền trên các mẫu tải.</p></div></div><details class="field-details"><summary>Phạm vi của giao diện thử nghiệm</summary><p>Ba mẫu tải có hình Trăng, Sao, Mây là dữ liệu hư cấu. Không sử dụng quy ước nhận diện thật. Kết quả chỉ đối chiếu dữ liệu nhập, không xác minh tiền vật lý trong tải. Chuyển vai là mô phỏng tại một thiết bị, chưa có xác thực hoặc đồng bộ nhiều thiết bị.</p><p><a href="./index.html">Mở bản V1 / OCR và lịch sử cũ</a>. Dữ liệu V1 được giữ riêng; giao diện này không tự chuyển đổi hay ghi đè lịch sử cũ.</p></details>`;
+  return `<button class="button success full ocr-home" id="field-home-scan" data-field-action="scan-authorization">${icon('ksv')}Quét giấy ủy quyền</button><p class="note">Đầu ngày: quét giấy → soát danh sách ATM và số tiền → tạo phiên.</p><div class="field-heading"><div><div class="field-kicker">MỘT ĐIỂM · NHIỀU MÁY · KIỂM SOÁT RIÊNG</div><h1>Đúng tải, đúng máy.<br>Rõ từng điểm nạp.</h1><p>Chọn điểm và máy ATM trước khi kiểm soát. Mỗi máy dùng một tải chứa đủ bốn cassette.</p></div><div class="field-home-art">${sackArt()}</div></div>${contextPicker()}${fieldStats(session())}<div class="field-home-cards"><button class="feature purple" data-field-action="role-ksv">${icon('ksv')}<strong>Giao diện KSV</strong><small>Nhập bốn cassette của từng máy</small></button><button class="feature blue" data-field-action="role-cbgn">${icon('cbgn')}<strong>Giao diện CBGN</strong><small>Chọn một tải tại điểm nạp</small></button></div><div class="actions"><button class="button" data-field-action="new-session">${icon('plus')}Tạo phiên tiếp quỹ</button><button class="button secondary" data-field-action="points">${icon('points')}Điểm tiếp quỹ</button></div><div class="field-principle">${sackArt()}<div><strong>1 máy ATM = 4 cassette = 1 tải</strong><p>CBGN chọn tải cho đúng máy tại điểm nạp. Hai vai xác nhận độc lập; không gợi ý số tiền trên các mẫu tải.</p></div></div><details class="field-details"><summary>Phạm vi của giao diện thử nghiệm</summary><p>Ba mẫu tải có hình Trăng, Sao, Mây là dữ liệu hư cấu. Không sử dụng quy ước nhận diện thật. Kết quả chỉ đối chiếu dữ liệu nhập, không xác minh tiền vật lý trong tải. Chuyển vai là mô phỏng tại một thiết bị, chưa có xác thực hoặc đồng bộ nhiều thiết bị.</p><p><a href="./index.html">Mở bản V1 / OCR và lịch sử cũ</a>. Dữ liệu V1 được giữ riêng; giao diện này không tự chuyển đổi hay ghi đè lịch sử cũ.</p></details>`;
 }
 
 function sessionList() {
@@ -452,7 +452,11 @@ document.addEventListener('click',async event => {
   if (!button || busy) return;
   const action = button.dataset.fieldAction;
   if (action === 'close-dialog') { dialog.close();return; }
-  if (action === 'new-session') newSessionDialog();
+  if (action === 'scan-authorization') {
+    if(state.role!=='cbgn' && !await mutate(()=>{state.role='cbgn';}))return;
+    newSessionDialog();
+  }
+  else if (action === 'new-session') newSessionDialog();
   else if(action==='configure-cassettes' && localCassetteSetup) {
     try { await mutate(()=>configureFieldCassettes(state,session().id,atm().id,localCassetteSetup)); }
     catch(error){toast(error.message);}
@@ -499,9 +503,9 @@ async function checkOfflineReady() {
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-authorization-6') {
+  if (cacheName === 'atm-shield-demo-v2-authorization-7') {
     const cache = await caches.open(cacheName);
-    const assets = ['field.html','field-app.js?v=authorization-6','field-model.js?v=authorization-6','field-store.js','field.css?v=authorization-6','styles.css','data.js','core.js','ocr-ui.js?v=121','ocr-parser.js?v=120','document-engine.js?v=120','ocr.css?v=120'];
+    const assets = ['field.html','field-app.js?v=authorization-7','field-model.js?v=authorization-7','field-store.js','field.css?v=authorization-7','styles.css','data.js','core.js','ocr-ui.js?v=121','ocr-parser.js?v=120','document-engine.js?v=120','ocr.css?v=120'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);
   }
   network();

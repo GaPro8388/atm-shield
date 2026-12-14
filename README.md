@@ -23,7 +23,7 @@ Kết quả quét: bảng đúng hai cột Số máy và Số tiền (đ), mỗi
 
 ## Giao diện điểm nạp V2 (nhánh thử nghiệm)
 - Chạy `npm install --ignore-scripts`, `npm run prepare:ocr`, rồi `npm run preview:field`; mở `http://127.0.0.1:8787/atm-shield/field.html`. Máy chủ xem thử chỉ phục vụ tệp tĩnh cho máy tính hiện tại.
-- Đầu ngày: **Tạo phiên tiếp quỹ → Quét giấy ủy quyền → Soát mã máy, số tiền và tổng tiền → Xác nhận & tạo phiên**. Quét ảnh giấy DEMO tạo thẳng danh sách nguồn A của V2; không nhập lại từng ATM. Chọn nhóm/ngày/buổi một lần trước khi quét. Sau khi tạo, danh sách máy, số tiền từng máy và tổng cộng hiển thị ngay để phân điểm nạp.
+- Đầu ngày: bấm **Quét giấy ủy quyền** ngay đầu trang chủ → chọn nhóm/ngày/buổi → chụp hoặc chọn ảnh → soát mã máy, số tiền và tổng tiền → **Xác nhận & tạo phiên**. Nút quét luôn hiển thị ở trang chủ, kể cả khi đang xem vai KSV; thao tác khởi tạo chuyển sang giao diện CBGN. Quét ảnh giấy DEMO tạo thẳng danh sách nguồn A của V2; không nhập lại từng ATM. Sau khi tạo, danh sách máy, số tiền từng máy và tổng cộng hiển thị ngay để phân điểm nạp.
 - Nhập tay và dữ liệu minh họa nằm trong mục dự phòng, đóng ban đầu. Chỉ sửa những chỗ OCR chưa đọc đúng theo giấy gốc. Thiếu/lệch số máy hoặc tổng tiền chưa được tạo phiên. Mỗi phiên vẫn cần cán bộ soát và xác nhận; không tự điền cơ cấu cassette hay mẫu tải từ số tiền OCR. Ảnh và văn bản OCR gốc không được lưu vào bản ghi phiên.
 - KSV nhập độc lập bốn cassette. CBGN chọn **một tải chứa cả bốn cassette** cho máy đang nạp; mẫu Trăng/Sao/Mây chỉ là dữ liệu hư cấu, không có quy ước nhận diện thật.
 - Kết quả chéo chỉ mở khi hai vai cùng xác nhận; CBGN còn xác nhận sau nạp riêng từng máy. Sai lệch và kiểm tra lại giữ trong lịch sử; không đổi phân bổ sau khi bắt đầu nhập.
