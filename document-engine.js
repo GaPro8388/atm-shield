@@ -35,6 +35,7 @@ export function cropRegion(canvas,r){
  const out=document.createElement('canvas');out.width=w;out.height=h;out.getContext('2d').drawImage(canvas,x,y,w,h,0,0,w,h);return out;
 }
 export async function readTemplate(canvas,recognize,onProgress=()=>{}){
+ canvas=deskewCanvas(canvas,{preserveLayout:true}).canvas;
  const tasks=2+4*REGIONS.groups.length;let done=0;
  const read=async(r,mode='7')=>{const data=await recognize(cropRegion(canvas,r),mode);onProgress(++done/tasks);return data.text.trim();};
  const marker=await read(REGIONS.marker),groups=[];
@@ -58,4 +59,81 @@ export function fixtureCanvas(variant='clean'){
  if(variant==='blur'){const copy=document.createElement('canvas');copy.width=W;copy.height=H;copy.getContext('2d').drawImage(c,0,0);x.fillStyle='#fff';x.fillRect(0,0,W,H);x.filter='blur(1.4px)';x.drawImage(copy,0,0);x.filter='none';}
  if(variant==='tilt'){const copy=document.createElement('canvas');copy.width=W;copy.height=H;copy.getContext('2d').drawImage(c,0,0);x.fillStyle='#ddd';x.fillRect(0,0,W,H);x.translate(W/2,H/2);x.rotate(0.035);x.drawImage(copy,-W/2,-H/2);x.resetTransform();}
  return c;
+}
+
+// Estimate the baseline angle from dark text pixels in a bounded thumbnail.
+// This is a rotation correction, NOT a four-corner perspective transform.
+// A weak/ambiguous estimate leaves the original orientation unchanged.
+export function estimateTextSkew(gray,width,height) {
+ if(!Number.isInteger(width)||!Number.isInteger(height)||width<40||height<40||gray.length!==width*height)return {angle:0,gain:1,reason:'too-small'};
+ const hist=new Uint32Array(256),points=[];
+ const mx=Math.ceil(width*.06),my=Math.ceil(height*.06);
+ let n=0;
+ for(let y=my;y<height-my;y++)for(let x=mx;x<width-mx;x++){hist[gray[y*width+x]]++;n++;}
+ let background=255,cumulative=0;
+ for(let i=0;i<256;i++){cumulative+=hist[i];if(cumulative>=n*.85){background=i;break;}}
+ const threshold=Math.min(170,background-45);
+ if(threshold<20)return {angle:0,gain:1,reason:'low-contrast'};
+ for(let y=my;y<height-my;y++)for(let x=mx;x<width-mx;x++)if(gray[y*width+x]<threshold)points.push(x-width/2,y-height/2);
+ const ink=points.length/2;
+ if(ink<100||ink>n*.30)return {angle:0,gain:1,reason:'insufficient-text'};
+ const bins=new Float64Array(height+Math.ceil(width*.35)+8),middle=bins.length/2;
+ function score(deg){
+  bins.fill(0);const a=deg*Math.PI/180,cos=Math.cos(a),sin=Math.sin(a);
+  for(let k=0;k<points.length;k+=2){const v=points[k+1]*cos-points[k]*sin+middle,i=Math.floor(v),f=v-i;if(i>=0&&i+1<bins.length){bins[i]+=1-f;bins[i+1]+=f;}}
+  let sum=0;for(const b of bins)sum+=b*b;return sum;
+ }
+ const zero=score(0);let best=zero,angle=0;
+ for(let i=-32;i<=32;i++){const a=i/4;if(a===0)continue;const s=score(a);if(s>best){best=s;angle=a;}}
+ const gain=best/Math.max(1,zero);
+ // At search boundary we cannot establish the actual rotation reliably.
+ if(Math.abs(angle)>=8||Math.abs(angle)<.5||gain<1.08)return {angle:0,gain,reason:'ambiguous'};
+ return {angle,gain,reason:'corrected'};
+}
+
+function canvasGray(canvas) {
+ const ctx=canvas.getContext('2d',{willReadFrequently:true}),pixels=ctx.getImageData(0,0,canvas.width,canvas.height),d=pixels.data;
+ const gray=new Uint8Array(canvas.width*canvas.height);
+ for(let i=0,j=0;i<d.length;i+=4,j++)gray[j]=Math.round(d[i]*.299+d[i+1]*.587+d[i+2]*.114);
+ return {ctx,pixels,gray};
+}
+export function deskewCanvas(source,{preserveLayout=false}={}) {
+ const scale=Math.min(1,700/Math.max(source.width,source.height)),thumb=document.createElement('canvas');
+ thumb.width=Math.max(1,Math.round(source.width*scale));thumb.height=Math.max(1,Math.round(source.height*scale));
+ const t=thumb.getContext('2d');t.fillStyle='#fff';t.fillRect(0,0,thumb.width,thumb.height);t.drawImage(source,0,0,thumb.width,thumb.height);
+ const result=estimateTextSkew(canvasGray(thumb).gray,thumb.width,thumb.height);
+ if(!result.angle)return {...result,canvas:source};
+ const a=-result.angle*Math.PI/180,out=document.createElement('canvas');
+ out.width=preserveLayout?source.width:Math.ceil(source.width*Math.abs(Math.cos(a))+source.height*Math.abs(Math.sin(a)));
+ out.height=preserveLayout?source.height:Math.ceil(source.height*Math.abs(Math.cos(a))+source.width*Math.abs(Math.sin(a)));
+ const ctx=out.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);ctx.translate(out.width/2,out.height/2);ctx.rotate(a);ctx.drawImage(source,-source.width/2,-source.height/2);ctx.resetTransform();
+ return {...result,canvas:out};
+}
+// Local background compensation as a fallback, not destructive binarisation.
+// Sample bright paper in tiles, interpolate smoothly and retain grayscale strokes.
+export function normalizeLighting(gray,width,height,tile=96) {
+ if(gray.length!==width*height||width<1||height<1||!Number.isInteger(tile)||tile<16)throw Error('Invalid image dimensions');
+ const cols=Math.ceil(width/tile),rows=Math.ceil(height/tile),bg=new Float32Array(cols*rows),hist=new Uint32Array(256);
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+  hist.fill(0);let n=0;
+  for(let y=j*tile;y<Math.min(height,(j+1)*tile);y+=3)for(let x=i*tile;x<Math.min(width,(i+1)*tile);x+=3){hist[gray[y*width+x]]++;n++;}
+  let cum=0,v=255;for(let k=0;k<256;k++){cum+=hist[k];if(cum>=n*.85){v=k;break;}}
+  bg[j*cols+i]=Math.max(100,v);
+ }
+ const out=new Uint8Array(gray.length);
+ for(let y=0;y<height;y++){
+  const gy=Math.max(0,Math.min(rows-1,(y+.5)/tile-.5)),j=Math.floor(gy),fy=gy-j,j1=Math.min(rows-1,j+1);
+  for(let x=0;x<width;x++){
+   const gx=Math.max(0,Math.min(cols-1,(x+.5)/tile-.5)),i=Math.floor(gx),fx=gx-i,i1=Math.min(cols-1,i+1);
+   const b=(bg[j*cols+i]*(1-fx)+bg[j*cols+i1]*fx)*(1-fy)+(bg[j1*cols+i]*(1-fx)+bg[j1*cols+i1]*fx)*fy;
+   out[y*width+x]=Math.min(255,Math.round(gray[y*width+x]*245/b));
+  }
+ }
+ return out;
+}
+export function lightingCanvas(source){
+ const out=document.createElement('canvas');out.width=source.width;out.height=source.height;
+ out.getContext('2d').drawImage(source,0,0);const {ctx,pixels,gray}=canvasGray(out),corrected=normalizeLighting(gray,out.width,out.height);
+ for(let i=0,j=0;i<pixels.data.length;i+=4,j++)pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=corrected[j];
+ ctx.putImageData(pixels,0,0);return out;
 }
