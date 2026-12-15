@@ -6,9 +6,9 @@ import {
   getFieldSession, getFieldATM, setCassetteCount, selectSack, confirmKSV,
   confirmCBGN, completeFieldATM, recheckFieldATM, evaluateATM,
   aggregatePoint, aggregateSession, closeFieldSession
-} from './field-model.js?v=ocr-review-5';
+} from './field-model.js?v=ocr-review-6';
 import { readFieldState, writeFieldState } from './field-store.js';
-import { openAuthorizationScanner } from './ocr-ui.js?v=128';
+import { openAuthorizationScanner } from './ocr-ui.js?v=129';
 
 const $ = selector => document.querySelector(selector);
 const main = $('#field-main');
@@ -507,9 +507,9 @@ async function checkOfflineReady() {
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-ocr-review-5') {
+  if (cacheName === 'atm-shield-demo-v2-ocr-review-6') {
     const cache = await caches.open(cacheName);
-    const assets = ['field.html','field-app.js?v=ocr-review-5','field-model.js?v=ocr-review-5','field-store.js','field.css?v=ocr-review-5','styles.css','data.js','core.js','authorization-layout.js?v=128','ocr-ui.js?v=128','ocr-parser.js?v=128','document-engine.js?v=128','ocr.css?v=128'];
+    const assets = ['field.html','field-app.js?v=ocr-review-6','field-model.js?v=ocr-review-6','field-store.js','field.css?v=ocr-review-6','styles.css','data.js','core.js','authorization-layout.js?v=129','ocr-ui.js?v=129','ocr-parser.js?v=129','document-engine.js?v=129','ocr.css?v=129'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);
   }
   network();

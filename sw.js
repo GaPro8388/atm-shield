@@ -1,5 +1,5 @@
-const CACHE='atm-shield-demo-v2-ocr-review-5';
-const ASSETS=['./','./index.html','./styles.css','./data.js','./core.js','./db.js','./app.js?v=128','./authorization-layout.js?v=128','./ocr-parser.js?v=128','./ocr-ui.js?v=128','./document-engine.js?v=128','./ocr.css?v=128','./icon.svg','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./field.html','./field.css?v=ocr-review-5','./field-app.js?v=ocr-review-5','./field-model.js?v=ocr-review-5','./field-store.js'];
+const CACHE='atm-shield-demo-v2-ocr-review-6';
+const ASSETS=['./','./index.html','./styles.css','./data.js','./core.js','./db.js','./app.js?v=129','./authorization-layout.js?v=129','./ocr-parser.js?v=129','./ocr-ui.js?v=129','./document-engine.js?v=129','./ocr.css?v=129','./icon.svg','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png','./field.html','./field.css?v=ocr-review-6','./field-app.js?v=ocr-review-6','./field-model.js?v=ocr-review-6','./field-store.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS))));
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('atm-shield-demo-')&&key!==CACHE).map(key=>caches.delete(key)))),self.clients.claim()])));
 self.addEventListener('message',event=>{if(event.data==='SKIP_WAITING')self.skipWaiting();if(event.data==='GET_CACHE_VERSION'&&event.ports[0])event.ports[0].postMessage(CACHE);});

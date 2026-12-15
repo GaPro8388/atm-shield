@@ -73,3 +73,12 @@ test('reflow physically aligned numeric columns without changing tokens',()=>{
  const data={blocks:[{paragraphs:[{lines:[{words:[w('MA',0,40),w('ATM:',30,40)]},{words:[w('0012',200,41),w('903',300,42)]},{words:[w('TONG',0,60),w('TIEN',30,60)]}]}]}]};
  assert.equal(readVisualText(data),'MA ATM: 0012 903\nTONG TIEN');
 });
+
+import {numberRectangle} from '../authorization-layout.js';
+test('footer crop survives missing unit and colon without inventing digits',()=>{
+ const w=(text,x)=>({text,bbox:{x0:x,y0:20,x1:x+30,y1:40}});
+ const line={words:[w('Tong',0),w('tien',40),w('la',80),w('001',200),w('234',240)]};
+ const rect=numberRectangle(line,{total:true,money:true});
+ assert.ok(rect.x<200&&rect.x+rect.width>270);
+ assert.equal(numberRectangle({words:line.words.slice(0,3)},{total:true,money:true}),null);
+});

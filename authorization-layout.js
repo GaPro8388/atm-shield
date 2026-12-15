@@ -1,5 +1,5 @@
 // Dynamic word coordinates from OCR, not fixed coordinates or bank presets.
-import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=128';
+import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=129';
 const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
 const midpoint=line=>(line.bbox.y0+line.bbox.y1)/2;
 const words=line=>(line?.words||[]).filter(word=>word.bbox&&word.text?.trim());
@@ -143,22 +143,30 @@ function crop(source,rectangle,variant) {
     }
     ctx.putImageData(pixels,0,0);
   }
-  const output=document.createElement('canvas');const scale=Math.min(4,3200/Math.max(width,height));output.width=Math.max(2,Math.round(width*scale));output.height=Math.max(2,Math.round(height*scale));
-  const ox=output.getContext('2d');ox.fillStyle='#fff';ox.fillRect(0,0,output.width,output.height);ox.drawImage(local,0,0,output.width,output.height);
+  const output=document.createElement('canvas');const scale=Math.min(4,3200/Math.max(width,height));const pad=12;output.width=Math.max(2,Math.round(width*scale))+2*pad;output.height=Math.max(2,Math.round(height*scale))+2*pad;
+  const ox=output.getContext('2d');ox.fillStyle='#fff';ox.fillRect(0,0,output.width,output.height);ox.drawImage(local,pad,pad,output.width-2*pad,output.height-2*pad);
   return output;
 }
 
-function numberRectangle(line,{total=false,money=false}={}) {
+export function numberRectangle(line,{total=false,money=false}={}) {
   const items=words(line);
   let label;
   if(money) {
     const index=items.findIndex(word=>/^tien[:=]?$/i.test(norm(word.text)));
-    label=total?afterColon(line):index>=0?items[index]:null;
-  } else label=total?afterColon(line):items.find(word=>/^(?:so|tongso)[:=]?$/.test(norm(word.text)));
+    label=total?(afterColon(line)||items.find(w=>/^la$/.test(norm(w.text)))):index>=0?items[index]:null;
+  } else label=total?(afterColon(line)||items.find(w=>/^la$/.test(norm(w.text)))):items.find(word=>/^(?:so|tongso)[:=]?$/.test(norm(word.text)));
   if(!label)return null;
   const unit=items.find(word=>word.bbox.x0>label.bbox.x1&&
     (money?/^dong[.,:]?$/.test(norm(word.text)):/^(?:may|my)[.,:]?$/.test(norm(word.text))));
-  if(!unit)return null;
+  // OCR sometimes misses the unit or attaches it to the numeric word.
+  // Use the observed numeric boxes only, never a calculated amount.
+  if(!unit){
+    const numeric=items.filter(w=>w.bbox.x0>label.bbox.x1&&/^\d[\d.,]*(?:dong|may)?[.]?$/.test(norm(w.text)));
+    if(!numeric.length)return null;
+    const a=label.bbox,h=a.y1-a.y0;
+    const left=Math.min(...numeric.map(w=>w.bbox.x0))-h*.2,right=Math.max(...numeric.map(w=>w.bbox.x1))+h*.2;
+    return {x:left,y:Math.min(...numeric.map(w=>w.bbox.y0))-h*.25,width:right-left,height:Math.max(...numeric.map(w=>w.bbox.y1))-Math.min(...numeric.map(w=>w.bbox.y0))+h*.5};
+  }
   const a=label.bbox,b=unit.bbox,h=Math.max(a.y1-a.y0,b.y1-b.y0);
   const colon=items.find(word=>/^[:=]$/.test(word.text)&&word.bbox.x0>=a.x1&&word.bbox.x1<b.x0);
   const left=colon?colon.bbox.x1:a.x1;
@@ -172,10 +180,10 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
   const readNumber=async(rectangle,{money=false,word=false,required=false}={})=>{
     if(!rectangle)return {ok:false,value:null};
     const readings=[];
-    for(const mode of !word&&!money?['8','7','11','10']:['8']) {
+    for(const mode of !word&&!money?['8','7','11','10']:money?['7','8','13']:['8']) {
       for(const variant of ['raw','binary','blue']) {
         const image=crop(source,rectangle,variant);if(!image)return {ok:false,value:null};
-        const next=await recognize(image,mode,{tessedit_char_whitelist:word?'':'0123456789'});
+        const next=await recognize(image,mode,{tessedit_char_whitelist:word?'':money?'0123456789.,':'0123456789'});
         if(required&&!next.text?.trim())continue;
         readings.push(next);const consensus=numericConsensus(readings,{money});
         if(!word&&consensus.ok)return consensus;
