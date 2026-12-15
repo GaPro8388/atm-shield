@@ -60,6 +60,9 @@ try:
         assert page.locator('#ocr-top').is_visible()
         assert '270.000.000' in page.locator('#ocr-result').inner_text()
         assert page.locator('#ocr-import').is_disabled()
+        assert page.locator('#ocr-agree').is_disabled()
+        for i,code in enumerate(['901','902','903']):
+            page.get_by_label('Soát mã máy '+str(i+1),exact=True).fill(code)
         page.locator('#ocr-agree').check()
         page.locator('#ocr-import').click()
         page.wait_for_selector('[data-atm="DEMO-901"]')

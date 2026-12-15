@@ -46,6 +46,7 @@ try:
         print(json.dumps(report,ensure_ascii=False),flush=True)
         assert all(not r['roi']['accepted'] or r['roi']['exact'] for r in report),report
         assert report[0]['roi']['accepted'] and report[0]['roi']['exact'],report
+        assert report[-1]['roi']['accepted'] and report[-1]['roi']['exact'],report
         # End-to-end use of the experimental UI, not just the isolated engine.
         page.locator('[data-action="scan-authorization"]').click()
         page.locator('#ocr-template').click()
@@ -57,6 +58,9 @@ try:
         assert page.locator('#ocr-result tfoot th').inner_text()=='TỔNG CỘNG'
         assert page.locator('#ocr-result tfoot [data-ocr-total]').inner_text()=='516.000.000'
         assert page.locator('#ocr-import').is_disabled()
+        assert page.locator('#ocr-agree').is_disabled()
+        for i,code in enumerate(['701','702','703','704','705','706','707','708']):
+            page.get_by_label('Soát mã máy '+str(i+1),exact=True).fill(code)
         page.locator('#ocr-agree').check()
         page.locator('#ocr-import').click()
         page.wait_for_selector('[data-atm="DEMO-701"]')

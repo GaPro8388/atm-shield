@@ -67,6 +67,8 @@ try:
         if page.locator('#ocr-result .ocr-good').count():
             rows=page.locator('#ocr-result tbody tr').evaluate_all('rows=>rows.map(row=>[row.cells[0].textContent,Number(row.cells[1].textContent.replace(/[^0-9]/g,""))])')
             assert [tuple(row) for row in rows]==EXPECTED,'Complete-looking OCR must still have the exact identities'
+            for i,(code,_) in enumerate(EXPECTED):
+                page.get_by_label('Soát mã máy '+str(i+1),exact=True).fill(code)
             page.locator('#ocr-agree').check();page.locator('#ocr-import').click();page.wait_for_function('!document.querySelector("#field-dialog").open')
             assert page.locator('#field-authorization-list tbody tr').count()==6
             assert '388.000.000' in page.locator('#field-authorization-list tfoot').inner_text()
