@@ -1,5 +1,5 @@
 // Dynamic word coordinates from OCR, not fixed coordinates or bank presets.
-import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=125';
+import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=126';
 const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
 const midpoint=line=>(line.bbox.y0+line.bbox.y1)/2;
 const words=line=>(line?.words||[]).filter(word=>word.bbox&&word.text?.trim());

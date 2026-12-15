@@ -20,13 +20,31 @@ export const SAMPLE=['GIẤY ỦY QUYỀN VẬN CHUYỂN TIỀN - DEMO GIẢ L�
 function printedTotals(text,warnings) {
   const counts=[],totals=[];
   let footer=text.length;
-  for(const match of text.matchAll(/^.*$/gm)) {
-    const line=match[0].trim();
-    const count=line.match(/^(?:tong\s+cac\s+loai\s+may\s+atm\s+can\s+tiep\s+quy(?:\s+la)?|tong\s+so\s+may(?:\s+atm)?)\s*[:=]?\s*(\d+)\s*(?:may|atm)?\b/)
-      ||line.match(/^tong\s+cong\s*[:=]?\s*(\d+)\s*(?:may|atm)\b/);
-    const total=line.match(new RegExp('^(?:tong\\s+tien(?:\\s+(?:di\\s+)?tiep\\s+quy(?:\\s+cac\\s+may\\s+atm)?)?(?:\\s+la)?|tong\\s+cong(?:\\s+tien)?)\\s*[:=]?\\s*('+moneyToken+')(?:\\s*(?:dong|vnd|d))?\\s*[.;]?\\s*$'));
-    if(count){counts.push(integer(count[1],500));footer=Math.min(footer,match.index);}
-    if(total){totals.push(integer(total[1],MAX_TOTAL));footer=Math.min(footer,match.index);}
+  const countLabel='(?:tong\\s+cac\\s+loai\\s+may\\s+atm\\s+can\\s+tiep\\s+quy(?:\\s+la)?|tong\\s+so\\s+may(?:\\s+atm)?)';
+  const totalLabel='(?:tong\\s+tien(?:\\s+(?:di\\s+)?tiep\\s+quy(?:\\s+cac\\s+may\\s+atm)?)?(?:\\s+la)?|tong\\s+cong(?:\\s+tien)?)';
+  const countPattern=new RegExp('^(?:'+countLabel+'\\s*[:=]?\\s*(\\d+)\\s*(?:may|atm)?|tong\\s+cong\\s*[:=]?\\s*(\\d+)\\s*(?:may|atm))\\s*[.;]?\\s*$');
+  const totalPattern=new RegExp('^'+totalLabel+'\\s*[:=]?\\s*('+moneyToken+')(?:\\s*(?:dong|vnd|d))?\\s*[.;]?\\s*$');
+  const countAnchor=new RegExp('^'+countLabel+'\\b'),totalAnchor=new RegExp('^'+totalLabel+'\\b');
+  const lines=[...text.matchAll(/^.*$/gm)].filter(m=>m[0].trim());
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i][0].trim();
+    if(!countAnchor.test(line)&&!totalAnchor.test(line))continue;
+    // Footer is a boundary even if its value could not be recognized.
+    footer=Math.min(footer,lines[i].index);
+    let joined=line,c=null,t=null,used=0;
+    // OCR may return the printed label and value on separate lines. Join at
+    // most two adjacent lines; never join another label or arbitrary prose.
+    for(let k=0;k<=2;k++){
+      c=joined.match(countPattern);t=joined.match(totalPattern);
+      if(c||t){used=k;break;}
+      const next=lines[i+k+1]?.[0].trim();
+      if(!next||!(/^(?:\d[\d., ]*(?:\s*(?:may|atm|dong|vnd|d))?[.;]?|(?:may|atm|dong|vnd|d)[.;]?)$/.test(next)))break;
+      // Never concatenate separated digits as a single code or guess a value.
+      joined+=' '+next;
+    }
+    if(c)counts.push(integer(c[1]??c[2],500));
+    if(t)totals.push(integer(t[1],MAX_TOTAL));
+    if(c||t)i+=used;
   }
   if(counts.length>1)warnings.push('Có nhiều dòng tổng số máy; cần soát lại theo giấy gốc.');
   if(totals.length>1)warnings.push('Có nhiều dòng tổng tiền; cần soát lại theo giấy gốc.');
@@ -121,7 +139,7 @@ export function reconcilePhotoReadings(readings) {
   // Retain only the intersection of independently read pairs; do not pick
   // a competing ID because it fits the number of machines or grand total.
   const rows=base.rows.filter(x=>candidates.length>=2&&candidates.every(r=>r.rows.some(y=>pair(x)===pair(y))));
-  const agreedField=field=>candidates.length>=2&&base[field]!=null&&candidates.every(r=>r[field]===base[field])?base[field]:null;
+  const agreedField=field=>{const seen=candidates.map(r=>r[field]).filter(v=>v!=null);return seen.length>=2&&seen.every(v=>v===seen[0])?seen[0]:null;};
   return {rows,declaredCount:agreedField('declaredCount'),declaredTotal:agreedField('declaredTotal'),computedTotal:rows.reduce((s,r)=>s+r.amount,0),demo:base.demo,ok:false,warnings:['Mã ATM hoặc số tiền chưa được các lượt OCR xác nhận thống nhất. Đã loại các dòng chưa chắc chắn; chụp lại hoặc bổ sung từng mã theo giấy gốc. Không chọn kết quả chỉ vì khớp tổng.'],notices:[]};
 }
 
