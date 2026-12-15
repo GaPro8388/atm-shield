@@ -157,6 +157,8 @@ try:
             x.fillText(new Intl.NumberFormat('en-US').format(total)+' dong.',1050,2050);
             return c.toDataURL('image/jpeg',.91).split(',')[1];
         }""",{'groups':groups,'total':total})
+        page.locator('[data-field-nav="home"]').click()
+        page.wait_for_selector('.field-home-cards')
         page.locator('#field-home-scan').click()
         page.locator('[name="group"]').select_option('G5')
         page.locator('#field-scan-auth').click()
