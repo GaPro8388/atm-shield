@@ -92,3 +92,11 @@ test('footer line reads only a labeled printed total, never the calculated row s
  const rect=footerLineRectangle({words:[{text:'Tong',bbox:{x0:20,y0:40,x1:60,y1:60}}]},{width:800});
  assert.ok(rect.x+rect.width===800&&rect.y<40);
 });
+
+import {footerValueStrip} from '../authorization-layout.js';
+test('footer value strip reads the missing right column using only observed label geometry',()=>{
+ const w=(text,x)=>({text,bbox:{x0:x,y0:40,x1:x+30,y1:60}});
+ const rect=footerValueStrip({words:[w('Tong',0),w('tien',40),w('la:',80)]},{width:800});
+ assert.ok(rect.x>110&&rect.x+rect.width===800&&rect.y<40&&rect.y+rect.height>60);
+ assert.equal(footerValueStrip({words:[w('Tong',0),w('tien',40)]},{width:800}),null);
+});

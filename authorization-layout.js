@@ -269,6 +269,13 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
     }
     total=numericConsensus(readings,{money:true});
   }
+  // The footer label and its value can be separated by a wide blank column.
+  // Read only the right-hand strip at the observed footer baseline, even if
+  // the page recognizer missed every numeric word. No calculated sum input.
+  if(!total.ok){
+    const rectangle=footerValueStrip(layout.totalMoney,source);
+    if(rectangle)total=await readNumber(rectangle,{money:true,required:true});
+  }
   onProgress(1);
   if(!count.ok||!count.value||!total.ok||!total.value)issues.push('Chưa đọc thống nhất hai dòng tổng trên giấy.');
   const text=[...groups.flatMap(group=>[
@@ -279,4 +286,13 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
   const result=parseAuthorization(text);
   result.warnings.push(...issues);result.ok=result.warnings.length===0;
   return {...result,text,notices,recognitionMode:'word-regions',verifiedFields:result.ok&&groups.every(g=>!g.derivedCount)};
+}
+
+export function footerValueStrip(line,source){
+ const items=words(line);
+ const label=afterColon(line)||items.find(w=>/^la[:=]?$/.test(norm(w.text)));
+ if(!label)return null;
+ const b=label.bbox,h=b.y1-b.y0,left=b.x1+1;
+ if(source.width-left<2||h<2)return null;
+ return {x:left,y:b.y0-h*.5,width:source.width-left,height:h*2};
 }
