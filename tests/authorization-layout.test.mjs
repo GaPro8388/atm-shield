@@ -66,3 +66,10 @@ test('whole numeric strip recovers independently repeated complete list with lea
  assert.equal(strictListConsensus(readings('0012 903','0012 903','0012 9O3')).ok,false);
  assert.equal(strictListConsensus(readings('0012 0012','0012 0012')).ok,false);
 });
+
+import {readVisualText} from '../authorization-layout.js';
+test('reflow physically aligned numeric columns without changing tokens',()=>{
+ const w=(text,x,y)=>({text,bbox:{x0:x,y0:y,x1:x+25,y1:y+12}});
+ const data={blocks:[{paragraphs:[{lines:[{words:[w('MA',0,40),w('ATM:',30,40)]},{words:[w('0012',200,41),w('903',300,42)]},{words:[w('TONG',0,60),w('TIEN',30,60)]}]}]}]};
+ assert.equal(readVisualText(data),'MA ATM: 0012 903\nTONG TIEN');
+});

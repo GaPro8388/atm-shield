@@ -155,3 +155,17 @@ export function reconcilePhotoReadings(readings) {
 export function matchesReviewedCodes(rows,entered){
  return Array.isArray(rows)&&rows.length>0&&Array.isArray(entered)&&rows.length===entered.length&&rows.every((row,i)=>typeof entered[i]==='string'&&/^\d{1,12}$/.test(entered[i])&&entered[i]===String(row.code).replace(/^DEMO-/,''));
 }
+
+// Keep each OCR pass separate for manual review, never mix or auto-import
+// competing codes. A blank pass must not hide all the information from UI.
+export function reviewCandidates(readings) {
+ const result=[],seen=new Set();
+ for(const r of readings){
+  if(!r||!Array.isArray(r.rows)||!r.rows.length)continue;
+  const key=JSON.stringify(r.rows.map(x=>[x.code,x.amount]));
+  if(seen.has(key))continue;
+  seen.add(key);
+  result.push({rows:r.rows.map(x=>({...x})),declaredCount:r.declaredCount,declaredTotal:r.declaredTotal,computedTotal:r.computedTotal,demo:r.demo,ok:false,warnings:['Danh sách đọc được chưa xác minh.']});
+ }
+ return result;
+}

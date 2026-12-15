@@ -12,3 +12,5 @@
 .ocr-photo.ocr-picking-corners,.ocr-photo.ocr-picking-corners img{border-radius:0}.ocr-photo.ocr-picking-corners{cursor:crosshair;touch-action:manipulation}.ocr-photo.ocr-picking-corners #ocr-region{box-shadow:none;pointer-events:none}.ocr-photo.ocr-picking-corners img{scroll-margin-block:70px}
 
 .ocr-box #ocr-result tfoot.ocr-partial th,.ocr-box #ocr-result tfoot.ocr-partial td{background:#fbe4e6;color:#842029;border-top-color:#c23939}.ocr-box #ocr-build{font-size:.75rem;margin:0}
+
+.ocr-candidates{border-color:#d99a35!important;background:#fff9eb;color:#704600}.ocr-candidates section{margin-top:12px;padding-top:8px;border-top:1px solid #e3c991}.ocr-candidates h4{margin:.4rem 0}

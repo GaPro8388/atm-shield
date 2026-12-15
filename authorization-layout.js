@@ -1,5 +1,5 @@
 // Dynamic word coordinates from OCR, not fixed coordinates or bank presets.
-import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=126';
+import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=127';
 const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
 const midpoint=line=>(line.bbox.y0+line.bbox.y1)/2;
 const words=line=>(line?.words||[]).filter(word=>word.bbox&&word.text?.trim());
@@ -25,9 +25,39 @@ function mergeVisualRow(anchor,lines,tag) {
   return {...anchor,words:selected,text:selected.map(word=>word.text).join(' ')};
 }
 
+// Reassemble physically aligned text when page segmentation separates distant
+// columns into blocks. Do not invent characters or use expected amounts.
+export function visualRows(data) {
+ const all=(data?.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(words)));
+ if(!all.length)return [];
+ const heights=all.map(w=>w.bbox.y1-w.bbox.y0).filter(h=>h>0).sort((a,b)=>a-b);
+ const typical=heights[Math.floor(heights.length/2)]||12;
+ const center=w=>(w.bbox.y0+w.bbox.y1)/2;
+ const sorted=[...all].sort((a,b)=>center(a)-center(b));
+ const rows=[];
+ for(const w of sorted){
+  const y=center(w);let best=null,dist=Infinity;
+  for(const r of rows.slice(-5)){
+   const d=Math.abs(y-r.y);
+   if(d<=typical*.57&&d<dist){best=r;dist=d;}
+  }
+  if(!best){rows.push({y,words:[w]});continue;}
+  best.words.push(w);best.y=best.words.reduce((n,item)=>n+center(item),0)/best.words.length;
+ }
+ return rows.sort((a,b)=>a.y-b.y).map(r=>{
+  const items=r.words.sort((a,b)=>a.bbox.x0-b.bbox.x0);
+  return {text:items.map(w=>w.text).join(' '),words:items,bbox:{x0:Math.min(...items.map(w=>w.bbox.x0)),y0:Math.min(...items.map(w=>w.bbox.y0)),x1:Math.max(...items.map(w=>w.bbox.x1)),y1:Math.max(...items.map(w=>w.bbox.y1))}};
+ });
+}
+export function readVisualText(data){
+ const rows=visualRows(data);return rows.length?rows.map(r=>r.text).join('\n'):'';
+}
+
 export function detectAuthorizationLayout(data) {
-  const lines=(data?.blocks||[]).flatMap(block=>(block.paragraphs||[]).flatMap(paragraph=>paragraph.lines||[]))
+  const visual=visualRows(data);
+  const original=(data?.blocks||[]).flatMap(block=>(block.paragraphs||[]).flatMap(paragraph=>paragraph.lines||[]))
     .filter(line=>line.bbox).sort((a,b)=>midpoint(a)-midpoint(b));
+  const lines=visual.length?visual:original;
   const headings=lines.filter(line=>/^(?:[*•=\-]\s*)?(?:loai\s+may|co\s+cau)\b/.test(norm(line.text))&&/\d/.test(line.text));
   if(!headings.length||headings.length>20)return null;
   const last=midpoint(headings.at(-1));

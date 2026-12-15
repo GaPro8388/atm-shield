@@ -58,3 +58,11 @@ test('complete independently verified regions recover omitted rows but never ove
  assert.equal(reconcilePhotoReadings([partial,read(SAMPLE.replace('901 902','991 902')),region]).ok,false);
  assert.equal(reconcilePhotoReadings([partial,partial,{...region,verifiedFields:false}]).ok,false);
 });
+
+import {reviewCandidates} from '../ocr-parser.js';
+test('incomplete or blank OCR pass leaves isolated human review candidates, never auto-approved',()=>{
+ const a=read(),b=read('unreadable');
+ const result=reconcilePhotoReadings([a,b]);
+ assert.equal(result.ok,false);assert.equal(result.rows.length,0);
+ const options=reviewCandidates([a,b,a]);assert.equal(options.length,1);assert.equal(options[0].rows.length,3);assert.equal(options[0].ok,false);
+});
