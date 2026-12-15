@@ -125,6 +125,17 @@ export function resolveGroupCount(reading,{amount,subtotal,ids}) {
   return {ok:true,value:String(count),derived:true};
 }
 
+// Tighten a wide numeric strip around actual dark pixels before scaling.
+// Preserve every ink column, including punctuation and leading zeroes.
+export function inkBounds(data,width,height,threshold=190){
+ let x0=width,y0=height,x1=-1,y1=-1;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=(y*width+x)*4;
+  if(data[i+3]<128||Math.max(data[i],data[i+1],data[i+2])>=threshold)continue;
+  x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);
+ }
+ return x1<x0?null:{x:x0,y:y0,width:x1-x0+1,height:y1-y0+1};
+}
 function crop(source,rectangle,variant) {
   const x=Math.max(0,Math.floor(rectangle.x)),y=Math.max(0,Math.floor(rectangle.y));
   const width=Math.min(source.width-x,Math.ceil(rectangle.width));
@@ -143,8 +154,10 @@ function crop(source,rectangle,variant) {
     }
     ctx.putImageData(pixels,0,0);
   }
-  const output=document.createElement('canvas');const scale=Math.min(4,3200/Math.max(width,height));const pad=12;output.width=Math.max(2,Math.round(width*scale))+2*pad;output.height=Math.max(2,Math.round(height*scale))+2*pad;
-  const ox=output.getContext('2d');ox.fillStyle='#fff';ox.fillRect(0,0,output.width,output.height);ox.drawImage(local,pad,pad,output.width-2*pad,output.height-2*pad);
+  const bounds=rectangle.tight?inkBounds(ctx.getImageData(0,0,width,height).data,width,height):null;
+  const area=bounds||{x:0,y:0,width,height};
+  const output=document.createElement('canvas');const scale=Math.min(4,3200/Math.max(area.width,area.height));const pad=12;output.width=Math.max(2,Math.round(area.width*scale))+2*pad;output.height=Math.max(2,Math.round(area.height*scale))+2*pad;
+  const ox=output.getContext('2d');ox.fillStyle='#fff';ox.fillRect(0,0,output.width,output.height);ox.drawImage(local,area.x,area.y,area.width,area.height,pad,pad,output.width-2*pad,output.height-2*pad);
   return output;
 }
 
@@ -274,7 +287,7 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
   // the page recognizer missed every numeric word. No calculated sum input.
   if(!total.ok){
     const rectangle=footerValueStrip(layout.totalMoney,source);
-    if(rectangle)total=await readNumber(rectangle,{money:true,required:true});
+    if(rectangle)total=await readNumber({...rectangle,tight:true},{money:true,required:true});
   }
   onProgress(1);
   if(!count.ok||!count.value||!total.ok||!total.value)issues.push('Chưa đọc thống nhất hai dòng tổng trên giấy.');

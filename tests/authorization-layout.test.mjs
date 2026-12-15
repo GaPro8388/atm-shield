@@ -100,3 +100,11 @@ test('footer value strip reads the missing right column using only observed labe
  assert.ok(rect.x>110&&rect.x+rect.width===800&&rect.y<40&&rect.y+rect.height>60);
  assert.equal(footerValueStrip({words:[w('Tong',0),w('tien',40)]},{width:800}),null);
 });
+
+import {inkBounds} from '../authorization-layout.js';
+test('wide footer crop retains isolated leading zero and punctuation pixels',()=>{
+ const w=100,h=20,d=new Uint8ClampedArray(w*h*4).fill(255);
+ for(const [x,y] of [[61,4],[70,15],[95,5]]){const i=(y*w+x)*4;d[i]=d[i+1]=d[i+2]=0;}
+ assert.deepEqual(inkBounds(d,w,h),{x:61,y:4,width:35,height:12});
+ assert.equal(inkBounds(new Uint8ClampedArray(w*h*4).fill(255),w,h),null);
+});
