@@ -66,6 +66,17 @@ try:
         assert '780.000.000' in page.locator('#ocr-result tfoot').inner_text()
         assert page.locator('#ocr-import').is_disabled()
         page.screenshot(path=str(OUT/'synthetic-unmarked-review-390.png'),full_page=True)
+        assert page.locator('#ocr-agree').is_disabled()
+        for i,row in enumerate(ROWS):
+            page.get_by_label('Soát mã máy '+str(i+1),exact=True).fill(row['code'])
+        first=page.get_by_label('Soát mã máy 1',exact=True)
+        first.fill('8101') # missing leading zeros, totals unchanged
+        assert page.locator('#ocr-agree').is_disabled() and page.locator('#ocr-import').is_disabled()
+        first.fill(ROWS[0]['code'])
+        page.locator('#ocr-agree').check()
+        first.fill('008199') # invalidates already-attested result
+        assert page.locator('#ocr-import').is_disabled()
+        first.fill(ROWS[0]['code'])
         page.locator('#ocr-agree').check();page.locator('#ocr-import').click()
         page.wait_for_function('!document.querySelector("#field-dialog").open')
         workspace=page.evaluate(READ_RECORD,'v2-field')['workspace']

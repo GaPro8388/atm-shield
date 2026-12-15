@@ -97,3 +97,35 @@ export function validateReview(rows,declaredCount,declaredTotal,demo=false) {
   if(total!==computedTotal)warnings.push('Tổng tiền chưa khớp giấy gốc.');
   return {rows:clean,declaredCount:count,declaredTotal:total,computedTotal,warnings,demo,ok:warnings.length===0};
 }
+
+// OCR arithmetic is NOT proof of ATM identity. Compare ordered code/amount
+// pairs from separate recognition passes, preserving leading zeros.
+// Conflicting/unconfirmed codes are not carried into the editable table.
+export function reconcilePhotoReadings(readings) {
+  const candidates=readings.filter(r=>r&&Array.isArray(r.rows));
+  const valid=candidates.filter(r=>r.ok);
+  const key=r=>JSON.stringify([r.demo,r.declaredCount,r.declaredTotal,r.rows.map(x=>[x.code,x.amount])]);
+  const pair=x=>JSON.stringify([x.code,x.amount]);
+  const identityConflict=candidates.some((r,i)=>candidates.slice(i+1).some(s=>{
+    const map=new Map(s.rows.map(x=>[x.code,x.amount]));
+    // Any different amount assigned to a shared code is a conflict.
+    return r.rows.some(x=>map.has(x.code)&&map.get(x.code)!==x.amount);
+  }));
+  const totalsConflict=['declaredCount','declaredTotal'].some(field=>new Set(candidates.map(r=>r[field]).filter(v=>v!=null)).size>1);
+  if(valid.length>=2&&!identityConflict&&!totalsConflict&&valid.every(r=>key(r)===key(valid[0]))&&
+      candidates.every(r=>r.rows.every(x=>valid[0].rows.some(y=>pair(x)===pair(y))))) {
+    return {...valid[0],notices:[...(valid[0].notices||[]),'Hai lượt OCR thống nhất danh sách; vẫn phải đối chiếu từng mã và số tiền trên giấy gốc.']};
+  }
+  const base=[...candidates].sort((a,b)=>b.rows.length-a.rows.length)[0];
+  if(!base)return {rows:[],declaredCount:null,declaredTotal:null,computedTotal:0,demo:false,ok:false,warnings:['Không đọc được dữ liệu.']};
+  // Retain only the intersection of independently read pairs; do not pick
+  // a competing ID because it fits the number of machines or grand total.
+  const rows=base.rows.filter(x=>candidates.length>=2&&candidates.every(r=>r.rows.some(y=>pair(x)===pair(y))));
+  const agreedField=field=>candidates.length>=2&&base[field]!=null&&candidates.every(r=>r[field]===base[field])?base[field]:null;
+  return {rows,declaredCount:agreedField('declaredCount'),declaredTotal:agreedField('declaredTotal'),computedTotal:rows.reduce((s,r)=>s+r.amount,0),demo:base.demo,ok:false,warnings:['Mã ATM hoặc số tiền chưa được các lượt OCR xác nhận thống nhất. Đã loại các dòng chưa chắc chắn; chụp lại hoặc bổ sung từng mã theo giấy gốc. Không chọn kết quả chỉ vì khớp tổng.'],notices:[]};
+}
+
+// Independent human code entry must agree even if all OCR passes agree.
+export function matchesReviewedCodes(rows,entered){
+ return Array.isArray(rows)&&rows.length>0&&Array.isArray(entered)&&rows.length===entered.length&&rows.every((row,i)=>typeof entered[i]==='string'&&/^\d{1,12}$/.test(entered[i])&&entered[i]===String(row.code).replace(/^DEMO-/,''));
+}

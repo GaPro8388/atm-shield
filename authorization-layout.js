@@ -1,5 +1,5 @@
 // Dynamic word coordinates from OCR, not fixed coordinates or bank presets.
-import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=123';
+import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=125';
 const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
 const midpoint=line=>(line.bbox.y0+line.bbox.y1)/2;
 const words=line=>(line?.words||[]).filter(word=>word.bbox&&word.text?.trim());
@@ -64,6 +64,14 @@ export function numericConsensus(readings,{money=false}={}) {
   if([...counts.keys()].some(value=>value!==''))counts.delete('');
   const agreed=[...counts].filter(([,count])=>count>=2);
   return agreed.length===1?{ok:true,value:agreed[0][0]}:{ok:false,value:null};
+}
+
+// Machine IDs are literal strings, not numbers to be guessed. A conflicting
+// nonempty reading (even an OCR letter) invalidates the candidate.
+export function strictCodeConsensus(readings) {
+ const values=readings.map(r=>String(r?.text??'').trim()).filter(Boolean);
+ if(values.length<2||values.some(v=>!/^\d{1,12}$/.test(v)||v!==values[0]))return {ok:false,value:null};
+ return {ok:true,value:values[0]};
 }
 
 export function resolveGroupCount(reading,{amount,subtotal,ids}) {
@@ -131,12 +139,13 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
     for(const mode of !word&&!money?['8','7','11','10']:['8']) {
       for(const variant of ['raw','binary','blue']) {
         const image=crop(source,rectangle,variant);if(!image)return {ok:false,value:null};
-        const next=await recognize(image,mode,{tessedit_char_whitelist:'0123456789'});
+        const next=await recognize(image,mode,{tessedit_char_whitelist:word?'':'0123456789'});
         if(required&&!next.text?.trim())continue;
         readings.push(next);const consensus=numericConsensus(readings,{money});
-        if(consensus.ok)return consensus;
+        if(!word&&consensus.ok)return consensus;
       }
     }
+    if(word)return strictCodeConsensus(readings);
     return {ok:false,value:null,candidates:[...new Set(readings.map(reading=>String(reading.text??'').trim()).filter(value=>/^\d+$/.test(value)))]};
   };
   const groups=[],issues=[],notices=[];

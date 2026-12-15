@@ -100,6 +100,9 @@ try:
             assert page.locator('.ocr-box .actions .button').evaluate_all('buttons=>buttons.every(b=>b.getBoundingClientRect().height<100)')
         page.set_viewport_size({'width':390,'height':844})
         page.screenshot(path=str(OUT/'ocr-review-390.png'), full_page=True)
+        assert page.locator('#ocr-agree').is_disabled()
+        for i,code in enumerate(['901','902','903']):
+            page.get_by_label('Soát mã máy '+str(i+1),exact=True).fill(code)
         page.locator('#ocr-agree').check()
         page.locator('#ocr-import').dblclick()
         page.wait_for_function('!document.querySelector("#field-dialog").open')

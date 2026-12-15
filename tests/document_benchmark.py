@@ -18,6 +18,16 @@ try:
         page=browser.new_page()
         page.goto(base)
         page.add_script_tag(url=base+'vendor/ocr/tesseract.min.js')
+        assert page.evaluate("""async()=>{
+            const {rectifyPage}=await import('./document-engine.js');
+            const source=document.createElement('canvas');source.width=600;source.height=500;
+            const ctx=source.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,600,500);
+            const points=[[.15,.12],[.87,.2],[.8,.9],[.08,.8]],colors=['#ff0000','#00ff00','#0000ff','#ff8800'];
+            for(let i=0;i<4;i++){ctx.fillStyle=colors[i];ctx.fillRect(points[i][0]*599-5,points[i][1]*499-5,11,11);}
+            const out=rectifyPage(source,points),c=out.getContext('2d');
+            const px=(x,y)=>Array.from(c.getImageData(x,y,1,1).data).slice(0,3).join(',');
+            return px(0,0)==='255,0,0'&&px(out.width-1,0)==='0,255,0'&&px(out.width-1,out.height-1)==='0,0,255'&&px(0,out.height-1)==='255,136,0';
+        }"""), 'Perspective warp must preserve source corner pixels'
         report=page.evaluate("""async()=>{
           const {fixtureCanvas,fixtureFields,readTemplate,parseRegions}=await import('./document-engine.js');
           const worker=await Tesseract.createWorker('eng',1,{workerPath:new URL('vendor/ocr/worker.min.js',location.href).href,corePath:new URL('vendor/ocr/core/',location.href).href,langPath:new URL('vendor/ocr/lang/',location.href).href,workerBlobURL:false});
@@ -46,6 +56,7 @@ try:
         print(json.dumps(report,ensure_ascii=False),flush=True)
         assert all(not r['roi']['accepted'] or r['roi']['exact'] for r in report),report
         assert report[0]['roi']['accepted'] and report[0]['roi']['exact'],report
+        assert report[-1]['roi']['accepted'] and report[-1]['roi']['exact'],report
         # End-to-end use of the experimental UI, not just the isolated engine.
         page.locator('[data-action="scan-authorization"]').click()
         page.locator('#ocr-template').click()
@@ -57,6 +68,9 @@ try:
         assert page.locator('#ocr-result tfoot th').inner_text()=='TỔNG CỘNG'
         assert page.locator('#ocr-result tfoot [data-ocr-total]').inner_text()=='516.000.000'
         assert page.locator('#ocr-import').is_disabled()
+        assert page.locator('#ocr-agree').is_disabled()
+        for i,code in enumerate(['701','702','703','704','705','706','707','708']):
+            page.get_by_label('Soát mã máy '+str(i+1),exact=True).fill(code)
         page.locator('#ocr-agree').check()
         page.locator('#ocr-import').click()
         page.wait_for_selector('[data-atm="DEMO-701"]')
