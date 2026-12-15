@@ -51,7 +51,8 @@ try:
         # Exercise real touch/click path, invalidation, four-corner rectification.
         page.locator('#ocr-corner-start').click()
         assert page.locator('#ocr-run').is_disabled()
-        photo=page.locator('#ocr-preview')
+        photo=page.locator('.ocr-photo')
+        photo.evaluate("el=>el.scrollIntoView({block:'center',inline:'nearest'})")
         box=photo.bounding_box()
         for x,y in [(0.01,0.01),(0.99,0.01),(0.99,0.99),(0.01,0.99)]:
             photo.click(position={'x':box['width']*x,'y':box['height']*y})

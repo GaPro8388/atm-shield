@@ -22,15 +22,15 @@ export function openAuthorizationScanner({dialog,modal,importSession,sessionName
 
  const cornerNames=['trên trái','trên phải','dưới phải','dưới trái'];
  function renderCorners(){
-  const box=$('corner-markers');box.replaceChildren();
+  const box=$('corner-markers');box.replaceChildren();$('preview').parentElement.classList.toggle('ocr-picking-corners',selectingCorners);
   corners.forEach(([x,y],i)=>{const marker=document.createElement('span');marker.textContent=String(i+1);marker.style.left=(100*x)+'%';marker.style.top=(100*y)+'%';box.append(marker);});
   $('corner-reset').hidden=!selectingCorners&&!corners.length;
   $('corner-status').textContent=selectingCorners?'Chạm góc '+cornerNames[corners.length]+' của tờ giấy (không cắt mất chữ).':corners.length===4?'Đã chọn bốn góc; ảnh sẽ được căn phối cảnh khi nhận diện.':'';
  }
  function resetCorners(){corners=[];selectingCorners=false;renderCorners();}
- $('corner-start').onclick=()=>{if(scanning||importing||!image)return;corners=[];selectingCorners=true;$('top').value=0;$('bottom').value=0;$('roi').checked=false;cropChanged();renderCorners();enable();};
+ $('corner-start').onclick=()=>{if(scanning||importing||!image)return;corners=[];selectingCorners=true;$('top').value=0;$('bottom').value=0;$('roi').checked=false;cropChanged();renderCorners();enable();$('preview').scrollIntoView({block:'center',inline:'nearest'});};
  $('corner-reset').onclick=()=>{resetCorners();invalidate();enable();};
- $('preview').onclick=e=>{
+ $('preview').parentElement.onclick=e=>{
   if(!selectingCorners||scanning||importing)return;
   const r=$('preview').getBoundingClientRect();
   if(!r.width||!r.height)return;
