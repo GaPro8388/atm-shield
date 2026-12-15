@@ -119,7 +119,9 @@ export function openAuthorizationScanner({dialog,modal,importSession,sessionName
  }
  if(!checked.ok){
    setMessage('Hai lượt đọc chưa thống nhất; kiểm tra riêng các vùng trên giấy…');
-   const regional=await readAuthorizationLayout(input.color,data,recognize,p=>{if(active)$('progress').value=p;});
+   const progress=p=>{if(active)$('progress').value=p;};
+   let regional=await readAuthorizationLayout(input.rotation,second,recognize,progress);
+   if(!regional&&active)regional=await readAuthorizationLayout(input.color,data,recognize,progress);
    if(!active)return;
    if(regional)candidates.push(regional);
    checked=reconcilePhotoReadings(candidates);

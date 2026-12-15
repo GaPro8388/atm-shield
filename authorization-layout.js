@@ -74,6 +74,16 @@ export function strictCodeConsensus(readings) {
  return {ok:true,value:values[0]};
 }
 
+// Read a whole numeric field, preserving printed spaces and leading zeros.
+// Unlike OCR word boxes, a field crop can recover words the page pass missed.
+export function strictListConsensus(readings) {
+ const lists=readings.map(r=>String(r?.text??'').trim()).filter(Boolean).map(s=>/^\d{1,12}(?:[\s,;]+\d{1,12})*$/.test(s)?s.split(/[\s,;]+/):null);
+ if(lists.length<2||lists.some(v=>v===null))return {ok:false,ids:[]};
+ const key=JSON.stringify(lists[0]);
+ if(lists.some(v=>JSON.stringify(v)!==key)||new Set(lists[0]).size!==lists[0].length)return {ok:false,ids:[]};
+ return {ok:true,ids:lists[0]};
+}
+
 export function resolveGroupCount(reading,{amount,subtotal,ids}) {
   if(reading.ok&&reading.value!=='')return {...reading,derived:false};
   const count=ids.length;
@@ -103,8 +113,8 @@ function crop(source,rectangle,variant) {
     }
     ctx.putImageData(pixels,0,0);
   }
-  const output=document.createElement('canvas');output.width=width*4;output.height=height*4;
-  output.getContext('2d').drawImage(local,0,0,output.width,output.height);
+  const output=document.createElement('canvas');const scale=Math.min(4,3200/Math.max(width,height));output.width=Math.max(2,Math.round(width*scale));output.height=Math.max(2,Math.round(height*scale));
+  const ox=output.getContext('2d');ox.fillStyle='#fff';ox.fillRect(0,0,output.width,output.height);ox.drawImage(local,0,0,output.width,output.height);
   return output;
 }
 
@@ -119,14 +129,10 @@ function numberRectangle(line,{total=false,money=false}={}) {
   const unit=items.find(word=>word.bbox.x0>label.bbox.x1&&
     (money?/^dong[.,:]?$/.test(norm(word.text)):/^(?:may|my)[.,:]?$/.test(norm(word.text))));
   if(!unit)return null;
-  const candidates=items.filter(word=>word.bbox.x0>=label.bbox.x1&&word.bbox.x1<=unit.bbox.x0&&(!money||/\d/.test(word.text)));
-  if(candidates.length) {
-    const left=Math.min(...candidates.map(word=>word.bbox.x0)),top=Math.min(...candidates.map(word=>word.bbox.y0));
-    const right=Math.max(...candidates.map(word=>word.bbox.x1)),bottom=Math.max(...candidates.map(word=>word.bbox.y1));
-    return {x:left-4,y:top-4,width:right-left+8,height:bottom-top+8};
-  }
   const a=label.bbox,b=unit.bbox,h=Math.max(a.y1-a.y0,b.y1-b.y0);
-  return {x:a.x1+h*.15,y:Math.min(a.y0,b.y0)-h*.08,width:b.x0-a.x1-h*.3,height:Math.max(a.y1,b.y1)-Math.min(a.y0,b.y0)+h*.16};
+  const colon=items.find(word=>/^[:=]$/.test(word.text)&&word.bbox.x0>=a.x1&&word.bbox.x1<b.x0);
+  const left=colon?colon.bbox.x1:a.x1;
+  return {x:left+1,y:Math.min(a.y0,b.y0)-h*.24,width:b.x0-left-2,height:Math.max(a.y1,b.y1)-Math.min(a.y0,b.y0)+h*.48};
 }
 
 export async function readAuthorizationLayout(source,data,recognize,onProgress=()=>{}) {
@@ -148,6 +154,21 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
     if(word)return strictCodeConsensus(readings);
     return {ok:false,value:null,candidates:[...new Set(readings.map(reading=>String(reading.text??'').trim()).filter(value=>/^\d+$/.test(value)))]};
   };
+  const readCodeStrip=async(line,label)=>{
+    if(!label)return {ok:false,ids:[]};
+    const b=label.bbox,h=b.y1-b.y0;
+    const colon=words(line).find(w=>/^[:=]$/.test(w.text)&&w.bbox.x0>=b.x1&&w.bbox.x0-b.x1<h);
+    const left=(colon?colon.bbox.x1:b.x1)+2;
+    const rectangle={x:left,y:b.y0-h*.35,width:source.width-left-4,height:h*1.85};
+    const readings=[];
+    // The strip is explicitly the numeric ATM field, not arbitrary page text.
+    // Numeric-only results are candidates; independent human review remains mandatory.
+    for(const variant of ['raw','binary','blue']){
+      const img=crop(source,rectangle,variant);
+      if(img)readings.push(await recognize(img,'7',{tessedit_char_whitelist:'0123456789 ',preserve_interword_spaces:'1'}));
+    }
+    return strictListConsensus(readings);
+  };
   const groups=[],issues=[],notices=[];
   for(const [index,group] of layout.groups.entries()) {
     const title=norm(group.heading.text).replace(/^(?:[*•=\-]\s*)?(?:loai\s+may|co\s+cau)\s*:?\s*/,'').split(':')[0].trim();
@@ -166,7 +187,9 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
     let count=await readNumber(numberRectangle(group.count),{required:true});
     const subtotal=await readNumber(numberRectangle(group.subtotal,{money:true}),{money:true,required:true});
     const ids=[];
-    if(!label)issues.push('Nhóm '+(index+1)+': chưa xác định rõ vùng mã máy.');
+    const strip=await readCodeStrip(group.ids,label);
+    if(strip.ok)ids.push(...strip.ids);
+    else if(!label)issues.push('Nhóm '+(index+1)+': chưa xác định rõ vùng mã máy.');
     else {
       const b=label.bbox,h=b.y1-b.y0;
       for(const candidate of candidates) {
@@ -193,5 +216,5 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
   ]),`Tổng số máy: ${count.value??'?'}`,`Tổng tiền: ${total.value??'?'} đồng`].join('\n');
   const result=parseAuthorization(text);
   result.warnings.push(...issues);result.ok=result.warnings.length===0;
-  return {...result,text,notices,recognitionMode:'word-regions'};
+  return {...result,text,notices,recognitionMode:'word-regions',verifiedFields:result.ok&&groups.every(g=>!g.derivedCount)};
 }

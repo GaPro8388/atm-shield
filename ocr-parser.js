@@ -134,6 +134,14 @@ export function reconcilePhotoReadings(readings) {
       candidates.every(r=>r.rows.every(x=>valid[0].rows.some(y=>pair(x)===pair(y))))) {
     return {...valid[0],notices:[...(valid[0].notices||[]),'Hai lượt OCR thống nhất danh sách; vẫn phải đối chiếu từng mã và số tiền trên giấy gốc.']};
   }
+  // A complete region pass reads each printed field more than once; an
+  // incomplete full-page pass may omit rows. It must not veto a recovered
+  // row merely because it failed to read it. Any contradictory numeric
+  // candidate or printed total still prevents this recovery path.
+  const regional=valid.find(r=>r.recognitionMode==='word-regions'&&r.verifiedFields===true);
+  if(regional&&!identityConflict&&!totalsConflict&&candidates.every(r=>r.rows.every(x=>regional.rows.some(y=>pair(x)===pair(y))))) {
+    return {...regional,notices:[...(regional.notices||[]),'Đã đọc lại từng vùng độc lập; cần nhập mã từ giấy gốc trước khi tạo phiên.']};
+  }
   const base=[...candidates].sort((a,b)=>b.rows.length-a.rows.length)[0];
   if(!base)return {rows:[],declaredCount:null,declaredTotal:null,computedTotal:0,demo:false,ok:false,warnings:['Không đọc được dữ liệu.']};
   // Retain only the intersection of independently read pairs; do not pick

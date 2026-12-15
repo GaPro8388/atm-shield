@@ -50,3 +50,11 @@ test('an extra digit cannot be silently truncated during independent review',()=
  const a=read(SAMPLE.replace('901 902','123456789012 902'));
  assert.equal(matchesReviewedCodes(a.rows,['1234567890123','902','903']),false);
 });
+
+test('complete independently verified regions recover omitted rows but never override conflicting codes',()=>{
+ const full=read(),partial=read(SAMPLE.replace('901 902','902'));
+ const region={...full,recognitionMode:'word-regions',verifiedFields:true};
+ assert.equal(reconcilePhotoReadings([partial,partial,region]).ok,true);
+ assert.equal(reconcilePhotoReadings([partial,read(SAMPLE.replace('901 902','991 902')),region]).ok,false);
+ assert.equal(reconcilePhotoReadings([partial,partial,{...region,verifiedFields:false}]).ok,false);
+});

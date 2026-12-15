@@ -58,3 +58,11 @@ test('an unreadable group count may be counted only from distinct codes and inde
   assert.equal(resolveGroupCount({ok:false,value:null},{...fields,ids:['0142','0142']}).ok,false);
   assert.equal(resolveGroupCount({ok:false,value:null},{...fields,subtotal:{ok:true,value:'74000001'}}).ok,false);
 });
+
+import {strictListConsensus} from '../authorization-layout.js';
+test('whole numeric strip recovers independently repeated complete list with leading zeros',()=>{
+ assert.deepEqual(strictListConsensus(readings('0012   903  1001','0012 903 1001','0012 903 1001')),{ok:true,ids:['0012','903','1001']});
+ assert.equal(strictListConsensus(readings('0012 903','0012 903 1001')).ok,false);
+ assert.equal(strictListConsensus(readings('0012 903','0012 903','0012 9O3')).ok,false);
+ assert.equal(strictListConsensus(readings('0012 0012','0012 0012')).ok,false);
+});
