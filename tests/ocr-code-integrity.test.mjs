@@ -40,3 +40,13 @@ test('independent human code gate blocks wrong identity even when two OCR passes
  assert.equal(matchesReviewedCodes(read().rows,['0901','902','903']),false);
  assert.equal(matchesReviewedCodes(read().rows,['901','902']),false);
 });
+
+test('a conflicting printed total in an incomplete pass blocks automatic acceptance',()=>{
+ const a=read(),b=read(SAMPLE.replace('270.000.000','271.000.000'));
+ assert.equal(b.ok,false);
+ assert.equal(reconcilePhotoReadings([a,a,b]).ok,false);
+});
+test('an extra digit cannot be silently truncated during independent review',()=>{
+ const a=read(SAMPLE.replace('901 902','123456789012 902'));
+ assert.equal(matchesReviewedCodes(a.rows,['1234567890123','902','903']),false);
+});

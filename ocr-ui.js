@@ -73,7 +73,7 @@ export function openAuthorizationScanner({dialog,modal,importSession,sessionName
   const progress=document.createElement('p');progress.className='note';progress.setAttribute('role','status');box.append(progress);
   for(const [i,row] of result.rows.entries()){
    const label=document.createElement('label');label.className='form-field';label.textContent='Máy '+(i+1)+' · mã trên giấy';
-   const field=document.createElement('input');field.type='text';field.inputMode='numeric';field.autocomplete='off';field.maxLength=12;field.setAttribute('aria-label','Soát mã máy '+(i+1));field.dataset.expectedRow=String(i);
+   const field=document.createElement('input');field.type='text';field.inputMode='numeric';field.autocomplete='off';field.setAttribute('aria-label','Soát mã máy '+(i+1));field.dataset.expectedRow=String(i);
    label.append(field);box.append(label);
   }
   function update(){

@@ -111,7 +111,8 @@ export function reconcilePhotoReadings(readings) {
     // Any different amount assigned to a shared code is a conflict.
     return r.rows.some(x=>map.has(x.code)&&map.get(x.code)!==x.amount);
   }));
-  if(valid.length>=2&&!identityConflict&&valid.every(r=>key(r)===key(valid[0]))&&
+  const totalsConflict=['declaredCount','declaredTotal'].some(field=>new Set(candidates.map(r=>r[field]).filter(v=>v!=null)).size>1);
+  if(valid.length>=2&&!identityConflict&&!totalsConflict&&valid.every(r=>key(r)===key(valid[0]))&&
       candidates.every(r=>r.rows.every(x=>valid[0].rows.some(y=>pair(x)===pair(y))))) {
     return {...valid[0],notices:[...(valid[0].notices||[]),'Hai lượt OCR thống nhất danh sách; vẫn phải đối chiếu từng mã và số tiền trên giấy gốc.']};
   }
