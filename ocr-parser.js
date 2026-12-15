@@ -169,3 +169,17 @@ export function reviewCandidates(readings) {
  }
  return result;
 }
+
+
+// Raw text and physical row reconstruction are two views of the SAME OCR pass.
+// Choose a more complete view only when the other is its consistent subset;
+// neither view counts as additional independent recognition evidence.
+export function choosePassLayout(raw,visual){
+ if(!visual?.rows?.length)return raw;
+ if(!raw?.rows?.length)return visual;
+ const compatible=raw.demo===visual.demo&&['declaredCount','declaredTotal'].every(k=>raw[k]==null||visual[k]==null||raw[k]===visual[k]);
+ const subset=(a,b)=>a.rows.every(x=>b.rows.some(y=>x.code===y.code&&x.amount===y.amount));
+ if(!compatible)return raw;
+ if(subset(raw,visual)&&(visual.rows.length>raw.rows.length||(visual.ok&&!raw.ok)))return visual;
+ return raw;
+}

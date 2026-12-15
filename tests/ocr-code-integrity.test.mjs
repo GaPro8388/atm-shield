@@ -66,3 +66,13 @@ test('incomplete or blank OCR pass leaves isolated human review candidates, neve
  assert.equal(result.ok,false);assert.equal(result.rows.length,0);
  const options=reviewCandidates([a,b,a]);assert.equal(options.length,1);assert.equal(options[0].rows.length,3);assert.equal(options[0].ok,false);
 });
+
+import {choosePassLayout} from '../ocr-parser.js';
+test('a partial raw layout can recover separated columns without counting the same pass twice',()=>{
+ const full=read(),partial=read(SAMPLE.replace('901 902','902'));
+ assert.deepEqual(choosePassLayout(partial,full).rows,full.rows);
+ assert.equal(reconcilePhotoReadings([choosePassLayout(partial,full)]).ok,false);
+ assert.equal(reconcilePhotoReadings([choosePassLayout(partial,full),choosePassLayout(partial,full)]).ok,true);
+ const conflicting=read(SAMPLE.replace('901 902','991 902'));
+ assert.deepEqual(choosePassLayout(conflicting,full).rows,conflicting.rows);
+});
