@@ -123,3 +123,8 @@ export function reconcilePhotoReadings(readings) {
   const agreedField=field=>candidates.length>=2&&base[field]!=null&&candidates.every(r=>r[field]===base[field])?base[field]:null;
   return {rows,declaredCount:agreedField('declaredCount'),declaredTotal:agreedField('declaredTotal'),computedTotal:rows.reduce((s,r)=>s+r.amount,0),demo:base.demo,ok:false,warnings:['Mã ATM hoặc số tiền chưa được các lượt OCR xác nhận thống nhất. Đã loại các dòng chưa chắc chắn; chụp lại hoặc bổ sung từng mã theo giấy gốc. Không chọn kết quả chỉ vì khớp tổng.'],notices:[]};
 }
+
+// Independent human code entry must agree even if all OCR passes agree.
+export function matchesReviewedCodes(rows,entered){
+ return Array.isArray(rows)&&rows.length>0&&Array.isArray(entered)&&rows.length===entered.length&&rows.every((row,i)=>typeof entered[i]==='string'&&/^\d{1,12}$/.test(entered[i])&&entered[i]===String(row.code).replace(/^DEMO-/,''));
+}

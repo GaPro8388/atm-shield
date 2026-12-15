@@ -30,3 +30,13 @@ test('no majority substitution or forced letter-to-digit mapping',()=>{
  assert.equal(strictCodeConsensus(r('142','')).ok,false);
  assert.deepEqual(strictCodeConsensus(r('00142','00142','')),{ok:true,value:'00142'});
 });
+
+import {matchesReviewedCodes} from '../ocr-parser.js';
+test('independent human code gate blocks wrong identity even when two OCR passes agree',()=>{
+ const wrong=read(SAMPLE.replace('901 902','991 902'));
+ const agreed=reconcilePhotoReadings([wrong,wrong]);assert.equal(agreed.ok,true);
+ assert.equal(matchesReviewedCodes(agreed.rows,['901','902','903']),false);
+ assert.equal(matchesReviewedCodes(read().rows,['901','902','903']),true);
+ assert.equal(matchesReviewedCodes(read().rows,['0901','902','903']),false);
+ assert.equal(matchesReviewedCodes(read().rows,['901','902']),false);
+});
