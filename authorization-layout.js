@@ -309,3 +309,27 @@ export function footerValueStrip(line,source){
  if(source.width-left<2||h<2)return null;
  return {x:left,y:b.y0-h*.5,width:source.width-left,height:h*2};
 }
+
+
+// Read the footer independently of group layout detection. Each crop is
+// anchored to an observed total-money label, never to the calculated sum.
+export async function readIndependentFooter(source,data,recognize){
+ const line=visualRows(data).find(r=>/^tong\s+tien\b/.test(norm(r.text)));
+ if(!line)return null;
+ const rect=footerLineRectangle(line,source);
+ if(!rect)return null;
+ const readings=[];
+ for(const mode of ['7','13','6']){
+  for(const variant of ['raw','binary']){
+   const img=crop(source,rect,variant);
+   if(!img)continue;
+   const result=await recognize(img,mode,{tessedit_char_whitelist:''});
+   const value=footerMoneyReading(result.text);
+   if(value)readings.push({text:value});
+  }
+ }
+ const values=new Set(readings.map(r=>r.text.replace(/[., ]/g,'')));
+ if(values.size!==1)return null;
+ const consensus=numericConsensus(readings,{money:true});
+ return consensus.ok?Number(consensus.value):null;
+}

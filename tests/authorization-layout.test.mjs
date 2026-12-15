@@ -108,3 +108,8 @@ test('wide footer crop retains isolated leading zero and punctuation pixels',()=
  assert.deepEqual(inkBounds(d,w,h),{x:61,y:4,width:35,height:12});
  assert.equal(inkBounds(new Uint8ClampedArray(w*h*4).fill(255),w,h),null);
 });
+
+test('footer label rejects multiple numeric fields and accepts separated thousands',()=>{
+ assert.equal(footerMoneyReading('Tong tien: 001 234 567 dong.'),'001 234 567');
+ assert.equal(footerMoneyReading('Tong tien: 12 dong 345 dong'),'');
+});

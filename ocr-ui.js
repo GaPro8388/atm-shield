@@ -1,5 +1,5 @@
 import {parseAuthorization,validateReview,SAMPLE,reconcilePhotoReadings,matchesReviewedCodes,reviewCandidates,choosePassLayout} from './ocr-parser.js?v=130';
-import {readAuthorizationLayout,readVisualText} from './authorization-layout.js?v=130';
+import {readAuthorizationLayout,readVisualText,readIndependentFooter} from './authorization-layout.js?v=130';
 import {readTemplate,fixtureCanvas,deskewCanvas,lightingCanvas,validPageQuad,rectifyPage} from './document-engine.js?v=130';
 const base=new URL('./vendor/ocr/',import.meta.url);
 let loading;
@@ -141,6 +141,15 @@ export function openAuthorizationScanner({dialog,modal,importSession,sessionName
    checked=reconcilePhotoReadings(candidates);
  }
  if(!active)return;
+ if(!checked.ok&&candidates.some(r=>r.declaredTotal==null)){
+   const total=await readIndependentFooter(input.rotation,second,recognize);
+   if(!active)return;
+   if(total!=null) {
+     // Preserve the independently read footer for manual review; never
+     // promote a partial page to verified merely because its sum matches.
+     checked.notices=[...(checked.notices||[]),'Đọc riêng dòng tổng tiền: '+format(total)+' đ · cần đối chiếu giấy gốc.'];
+   }
+ }
  if(!checked.ok){checked.reviewCandidates=reviewCandidates(rawCandidates);checked.notices=[...(checked.notices||[]),'Các lượt đọc: '+candidates.map((r,i)=>'Lượt '+(i+1)+': '+r.rows.length+' dòng / '+(r.declaredCount??'?')+' máy'+(r.declaredTotal==null?' · chưa đọc tổng tiền':'')).join(' | ')];}
  // Keep raw OCR text available only for human review, not a bypass of the gate.
  $('text').value=data.text;
