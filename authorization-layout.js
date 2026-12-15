@@ -1,5 +1,5 @@
 // Dynamic word coordinates from OCR, not fixed coordinates or bank presets.
-import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=129';
+import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=130';
 const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
 const midpoint=line=>(line.bbox.y0+line.bbox.y1)/2;
 const words=line=>(line?.words||[]).filter(word=>word.bbox&&word.text?.trim());
@@ -173,6 +173,21 @@ export function numberRectangle(line,{total=false,money=false}={}) {
   return {x:left+1,y:Math.min(a.y0,b.y0)-h*.24,width:b.x0-left-2,height:Math.max(a.y1,b.y1)-Math.min(a.y0,b.y0)+h*.48};
 }
 
+// Read the printed footer as a line as well as a numeric crop. A large
+// whitespace gap can cause the page OCR to lose the right-hand amount.
+export function footerLineRectangle(line,source){
+ const items=words(line);if(!items.length)return null;
+ const y0=Math.min(...items.map(w=>w.bbox.y0)),y1=Math.max(...items.map(w=>w.bbox.y1)),h=y1-y0;
+ const x=Math.max(0,Math.min(...items.map(w=>w.bbox.x0))-h*.3);
+ return {x,y:y0-h*.3,width:source.width-x,height:h*1.6};
+}
+export function footerMoneyReading(text){
+ const clean=norm(text);
+ // Require a total-money label and a single terminal numeric token.
+ const m=clean.match(/^tong\s+tien\b[^\d\n]*?(\d{1,3}(?:[., ]\d{3})+|\d+)\s*(?:dong|vnd|d)?[.;]?\s*$/);
+ return m?m[1]:'';
+}
+
 export async function readAuthorizationLayout(source,data,recognize,onProgress=()=>{}) {
   const layout=detectAuthorizationLayout(data);
   if(!layout)return null;
@@ -245,7 +260,16 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
     onProgress(++done/(layout.groups.length+2));
   }
   const count=await readNumber(numberRectangle(layout.totalCount,{total:true}),{required:true});onProgress(++done/(layout.groups.length+2));
-  const total=await readNumber(numberRectangle(layout.totalMoney,{total:true,money:true}),{money:true,required:true});onProgress(1);
+  let total=await readNumber(numberRectangle(layout.totalMoney,{total:true,money:true}),{money:true,required:true});
+  if(!total.ok){
+    const rectangle=footerLineRectangle(layout.totalMoney,source),readings=[];
+    for(const variant of ['raw','binary','blue']){
+      const img=rectangle&&crop(source,rectangle,variant);
+      if(img){const read=await recognize(img,'7',{tessedit_char_whitelist:''});readings.push({text:footerMoneyReading(read.text)});}
+    }
+    total=numericConsensus(readings,{money:true});
+  }
+  onProgress(1);
   if(!count.ok||!count.value||!total.ok||!total.value)issues.push('Chưa đọc thống nhất hai dòng tổng trên giấy.');
   const text=[...groups.flatMap(group=>[
     `Loại máy ${group.amount??'?'} đồng:`,

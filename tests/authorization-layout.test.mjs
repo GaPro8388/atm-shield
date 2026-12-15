@@ -82,3 +82,13 @@ test('footer crop survives missing unit and colon without inventing digits',()=>
  assert.ok(rect.x<200&&rect.x+rect.width>270);
  assert.equal(numberRectangle({words:line.words.slice(0,3)},{total:true,money:true}),null);
 });
+
+import {footerMoneyReading,footerLineRectangle} from '../authorization-layout.js';
+test('footer line reads only a labeled printed total, never the calculated row sum',()=>{
+ assert.equal(footerMoneyReading('Tong tien di tiep quy cac may ATM la: 12,345,000 dong.'),'12,345,000');
+ assert.equal(footerMoneyReading('12,345,000'),'');
+ assert.equal(footerMoneyReading('Tong tien: 123 456 789 dong.'),'123 456 789');
+ assert.equal(footerMoneyReading('Tong tien: 123 456 789 dong. 42'),'');
+ const rect=footerLineRectangle({words:[{text:'Tong',bbox:{x0:20,y0:40,x1:60,y1:60}}]},{width:800});
+ assert.ok(rect.x+rect.width===800&&rect.y<40);
+});
