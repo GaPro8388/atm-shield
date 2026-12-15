@@ -83,12 +83,13 @@ export function openAuthorizationScanner({dialog,modal,importSession,sessionName
     el.setAttribute('aria-invalid',String(Boolean(el.value&&!same)));
    }
    progress.textContent=n+'/'+inputs.length+' mã đã soát'+(n===inputs.length?' · kiểm tra tiếp số tiền và hai tổng.':' · chưa cho tạo phiên.');
+   $('result').querySelector('.ocr-good')?.classList.toggle('ocr-unverified',n!==inputs.length);
    $('agree').checked=false;enable();
   }
   box.addEventListener('input',e=>{e.stopPropagation();update();});
   $('result').append(box);update();
  }
- function showResult(parsed){invalidate();result=parsed?.rows?parsed:parseAuthorization($('text').value);const root=$('result');const summary=document.createElement('p');summary.className=result.ok?'ocr-good':'ocr-warn';summary.textContent=result.ok?'Tổng số máy: '+result.rows.length+' máy':'Chưa khớp · Đọc được '+result.rows.length+'/'+format(result.declaredCount)+' máy';root.append(summary);
+ function showResult(parsed){invalidate();result=parsed?.rows?parsed:parseAuthorization($('text').value);const root=$('result');const summary=document.createElement('p');summary.className=result.ok?'ocr-good':'ocr-warn';summary.textContent=result.ok?(image?'OCR đọc '+result.rows.length+' máy · cần soát mã từ giấy gốc':'Tổng số máy: '+result.rows.length+' máy'):'Chưa khớp · Đọc được '+result.rows.length+'/'+format(result.declaredCount)+' máy';root.append(summary);
  const printed=document.createElement('p');printed.className='note ocr-printed';printed.textContent='Theo giấy: '+format(result.declaredCount)+' máy · '+format(result.declaredTotal)+' đ';root.append(printed);for(const notice of result.notices||[]){const note=document.createElement('p');note.className='note';note.textContent=notice;root.append(note);}if(result.warnings.length){const ul=document.createElement('ul');for(const w of result.warnings){const li=document.createElement('li');li.textContent=w;ul.append(li);}root.append(ul);}const wrap=document.createElement('div');wrap.className='table-wrap';const table=document.createElement('table');table.innerHTML='<thead><tr><th scope="col">Mã ATM</th><th scope="col">Số tiền (đ)</th></tr></thead><tbody></tbody>';const tbody=table.tBodies[0];for(const r of result.rows){const tr=tbody.insertRow();tr.insertCell().textContent=r.code.replace(/^DEMO-/,'');tr.insertCell().textContent=format(r.amount);}totalFooter(table).textContent=format(result.computedTotal);wrap.append(table);root.append(wrap);
  {const edit=document.createElement('button');edit.type='button';edit.className='button secondary full';edit.textContent='Soát / sửa mã máy và số tiền';edit.id='ocr-edit-table';edit.onclick=()=>editTable(result);root.append(edit);}renderIdentityReview();enable();}
  function editTable(original){

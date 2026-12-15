@@ -47,7 +47,17 @@ try:
         page.locator('#ocr-agree').check()
         assert not page.locator('#ocr-import').is_disabled()
         page.locator('#ocr-sample').click()
-        page.wait_for_function("!document.querySelector('#ocr-run').disabled")
+        page.wait_for_function("document.querySelector('#ocr-preview').complete && document.querySelector('#ocr-preview').naturalWidth>0")
+        # Exercise real touch/click path, invalidation, four-corner rectification.
+        page.locator('#ocr-corner-start').click()
+        assert page.locator('#ocr-run').is_disabled()
+        photo=page.locator('#ocr-preview')
+        box=photo.bounding_box()
+        for x,y in [(0.01,0.01),(0.99,0.01),(0.99,0.99),(0.01,0.99)]:
+            photo.click(position={'x':box['width']*x,'y':box['height']*y})
+        assert page.locator('#ocr-corner-markers span').count()==4
+        assert 'Đã chọn bốn góc' in page.locator('#ocr-corner-status').inner_text()
+        assert page.locator('#ocr-top').is_disabled()
         page.locator('#ocr-run').click()
         page.wait_for_function("document.querySelector('#ocr-progress').hidden",timeout=240000)
         assert page.locator('#ocr-result .ocr-good').count()==1, (page.locator('#ocr-status').inner_text(),page.locator('#ocr-text').input_value())
@@ -61,8 +71,10 @@ try:
         assert '270.000.000' in page.locator('#ocr-result').inner_text()
         assert page.locator('#ocr-import').is_disabled()
         assert page.locator('#ocr-agree').is_disabled()
+        assert page.locator('#ocr-result .ocr-unverified').count()==1
         for i,code in enumerate(['901','902','903']):
             page.get_by_label('Soát mã máy '+str(i+1),exact=True).fill(code)
+        assert page.locator('#ocr-result .ocr-unverified').count()==0
         page.locator('#ocr-agree').check()
         page.locator('#ocr-import').click()
         page.wait_for_selector('[data-atm="DEMO-901"]')
