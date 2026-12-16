@@ -10,7 +10,7 @@ Tại thư mục gốc repo, sau khi checkout nhánh feature/vision-agent-local:
     # Windows PowerShell: .venv\Scripts\Activate.ps1
     # Linux: source .venv/bin/activate
     python -m pip install -r vision_agent/requirements.txt
-    npm ci
+    npm install --ignore-scripts --no-audit --no-fund
     npm run prepare:ocr
     python -m unittest vision_agent.test_agent
     npm test

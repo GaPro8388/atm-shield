@@ -16,7 +16,7 @@ export function evaluateVisionScan(payload){
  }
  if(payload.visionStatus==='advisory'){
   const v=payload.vision;
-  const proposal=v&&Array.isArray(v.rows)?validateReview(v.rows,v.declaredCount,v.declaredTotal,result.demo):null;
+  const proposal=v&&Array.isArray(v.rows)&&v.rows.length<=500&&v.rows.every(r=>r&&typeof r.code==='string'&&Number.isSafeInteger(r.amount))?validateReview(v.rows,v.declaredCount,v.declaredTotal,result.demo):null;
   const key=r=>JSON.stringify(r.rows.map(x=>[x.code,x.amount]));
   const agrees=proposal?.ok&&key(proposal)===key(result)&&proposal.declaredCount===result.declaredCount&&proposal.declaredTotal===result.declaredTotal;
   notices.push(agrees?'Qwen đối chiếu trùng danh sách; vẫn cần cán bộ xác nhận.':'Qwen không xác minh được danh sách; không nhập dữ liệu từ AI.');

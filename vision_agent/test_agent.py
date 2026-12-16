@@ -26,5 +26,26 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(result['visionStatus'],'unavailable')
         self.assertEqual(result['readings'],['',''])
 
+    def test_server_rejects_cross_origin_and_private_files(self):
+        import http.client
+        import threading
+        from http.server import ThreadingHTTPServer
+        from . import server
+        host=ThreadingHTTPServer(('127.0.0.1',0),server.Handler)
+        thread=threading.Thread(target=host.serve_forever,daemon=True)
+        thread.start()
+        conn=http.client.HTTPConnection('127.0.0.1',host.server_port,timeout=5)
+        headers={'Host':server.HOST}
+        try:
+            conn.request('GET','/vision_agent/agent.py',headers=headers)
+            res=conn.getresponse();self.assertEqual(res.status,404);res.read()
+            conn.request('POST','/api/vision/scan',body=b'fake',headers={**headers,'Origin':'https://example.invalid','X-Shield-Vision':'local-demo','Content-Type':'image/png'})
+            res=conn.getresponse();self.assertEqual(res.status,403);res.read()
+            with patch.object(server.AGENT,'scan',return_value={'engine':'paddleocr','readings':['x','x']}):
+                conn.request('POST','/api/vision/scan',body=b'\x89PNG\r\n\x1a\nfixture',headers={**headers,'Origin':server.ORIGIN,'X-Shield-Vision':'local-demo','Content-Type':'image/png'})
+                res=conn.getresponse();self.assertEqual(res.status,200);res.read()
+        finally:
+            conn.close();host.shutdown();host.server_close()
+
 if __name__=='__main__':
     unittest.main()
