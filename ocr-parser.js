@@ -20,13 +20,31 @@ export const SAMPLE=['GIẤY ỦY QUYỀN VẬN CHUYỂN TIỀN - DEMO GIẢ L�
 function printedTotals(text,warnings) {
   const counts=[],totals=[];
   let footer=text.length;
-  for(const match of text.matchAll(/^.*$/gm)) {
-    const line=match[0].trim();
-    const count=line.match(/^(?:tong\s+cac\s+loai\s+may\s+atm\s+can\s+tiep\s+quy(?:\s+la)?|tong\s+so\s+may(?:\s+atm)?)\s*[:=]?\s*(\d+)\s*(?:may|atm)?\b/)
-      ||line.match(/^tong\s+cong\s*[:=]?\s*(\d+)\s*(?:may|atm)\b/);
-    const total=line.match(new RegExp('^(?:tong\\s+tien(?:\\s+(?:di\\s+)?tiep\\s+quy(?:\\s+cac\\s+may\\s+atm)?)?(?:\\s+la)?|tong\\s+cong(?:\\s+tien)?)\\s*[:=]?\\s*('+moneyToken+')(?:\\s*(?:dong|vnd|d))?\\s*[.;]?\\s*$'));
-    if(count){counts.push(integer(count[1],500));footer=Math.min(footer,match.index);}
-    if(total){totals.push(integer(total[1],MAX_TOTAL));footer=Math.min(footer,match.index);}
+  const countLabel='(?:tong\\s+cac\\s+loai\\s+may\\s+atm\\s+can\\s+tiep\\s+quy(?:\\s+la)?|tong\\s+so\\s+may(?:\\s+atm)?)';
+  const totalLabel='(?:tong\\s+tien(?:\\s+(?:di\\s+)?tiep\\s+quy(?:\\s+cac\\s+may\\s+atm)?)?(?:\\s+la)?|tong\\s+cong(?:\\s+tien)?)';
+  const countPattern=new RegExp('^(?:'+countLabel+'\\s*[:=]?\\s*(\\d+)\\s*(?:may|atm)?|tong\\s+cong\\s*[:=]?\\s*(\\d+)\\s*(?:may|atm))\\s*[.;]?\\s*$');
+  const totalPattern=new RegExp('^'+totalLabel+'\\s*[:=]?\\s*('+moneyToken+')(?:\\s*(?:dong|vnd|d))?\\s*[.;]?\\s*$');
+  const countAnchor=new RegExp('^'+countLabel+'\\b'),totalAnchor=new RegExp('^'+totalLabel+'\\b');
+  const lines=[...text.matchAll(/^.*$/gm)].filter(m=>m[0].trim());
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i][0].trim();
+    if(!countAnchor.test(line)&&!totalAnchor.test(line))continue;
+    // Footer is a boundary even if its value could not be recognized.
+    footer=Math.min(footer,lines[i].index);
+    let joined=line,c=null,t=null,used=0;
+    // OCR may return the printed label and value on separate lines. Join at
+    // most two adjacent lines; never join another label or arbitrary prose.
+    for(let k=0;k<=2;k++){
+      c=joined.match(countPattern);t=joined.match(totalPattern);
+      if(c||t){used=k;break;}
+      const next=lines[i+k+1]?.[0].trim();
+      if(!next||!(/^(?:\d[\d., ]*(?:\s*(?:may|atm|dong|vnd|d))?[.;]?|(?:may|atm|dong|vnd|d)[.;]?)$/.test(next)))break;
+      // Never concatenate separated digits as a single code or guess a value.
+      joined+=' '+next;
+    }
+    if(c)counts.push(integer(c[1]??c[2],500));
+    if(t)totals.push(integer(t[1],MAX_TOTAL));
+    if(c||t)i+=used;
   }
   if(counts.length>1)warnings.push('Có nhiều dòng tổng số máy; cần soát lại theo giấy gốc.');
   if(totals.length>1)warnings.push('Có nhiều dòng tổng tiền; cần soát lại theo giấy gốc.');
@@ -116,16 +134,84 @@ export function reconcilePhotoReadings(readings) {
       candidates.every(r=>r.rows.every(x=>valid[0].rows.some(y=>pair(x)===pair(y))))) {
     return {...valid[0],notices:[...(valid[0].notices||[]),'Hai lượt OCR thống nhất danh sách; vẫn phải đối chiếu từng mã và số tiền trên giấy gốc.']};
   }
+  // A complete region pass reads each printed field more than once; an
+  // incomplete full-page pass may omit rows. It must not veto a recovered
+  // row merely because it failed to read it. Any contradictory numeric
+  // candidate or printed total still prevents this recovery path.
+  const regional=valid.find(r=>r.recognitionMode==='word-regions'&&r.verifiedFields===true);
+  if(regional&&!identityConflict&&!totalsConflict&&candidates.every(r=>r.rows.every(x=>regional.rows.some(y=>pair(x)===pair(y))))) {
+    return {...regional,notices:[...(regional.notices||[]),'Đã đọc lại từng vùng độc lập; cần nhập mã từ giấy gốc trước khi tạo phiên.']};
+  }
   const base=[...candidates].sort((a,b)=>b.rows.length-a.rows.length)[0];
   if(!base)return {rows:[],declaredCount:null,declaredTotal:null,computedTotal:0,demo:false,ok:false,warnings:['Không đọc được dữ liệu.']};
   // Retain only the intersection of independently read pairs; do not pick
   // a competing ID because it fits the number of machines or grand total.
   const rows=base.rows.filter(x=>candidates.length>=2&&candidates.every(r=>r.rows.some(y=>pair(x)===pair(y))));
-  const agreedField=field=>candidates.length>=2&&base[field]!=null&&candidates.every(r=>r[field]===base[field])?base[field]:null;
+  const agreedField=field=>{const seen=candidates.map(r=>r[field]).filter(v=>v!=null);return seen.length>=2&&seen.every(v=>v===seen[0])?seen[0]:null;};
   return {rows,declaredCount:agreedField('declaredCount'),declaredTotal:agreedField('declaredTotal'),computedTotal:rows.reduce((s,r)=>s+r.amount,0),demo:base.demo,ok:false,warnings:['Mã ATM hoặc số tiền chưa được các lượt OCR xác nhận thống nhất. Đã loại các dòng chưa chắc chắn; chụp lại hoặc bổ sung từng mã theo giấy gốc. Không chọn kết quả chỉ vì khớp tổng.'],notices:[]};
 }
 
 // Independent human code entry must agree even if all OCR passes agree.
 export function matchesReviewedCodes(rows,entered){
  return Array.isArray(rows)&&rows.length>0&&Array.isArray(entered)&&rows.length===entered.length&&rows.every((row,i)=>typeof entered[i]==='string'&&/^\d{1,12}$/.test(entered[i])&&entered[i]===String(row.code).replace(/^DEMO-/,''));
+}
+
+// Keep each OCR pass separate for manual review, never mix or auto-import
+// competing codes. A blank pass must not hide all the information from UI.
+export function reviewCandidates(readings) {
+ const result=[],seen=new Set();
+ for(const r of readings){
+  if(!r||!Array.isArray(r.rows)||!r.rows.length)continue;
+  const key=JSON.stringify(r.rows.map(x=>[x.code,x.amount]));
+  if(seen.has(key))continue;
+  seen.add(key);
+  result.push({rows:r.rows.map(x=>({...x})),declaredCount:r.declaredCount,declaredTotal:r.declaredTotal,computedTotal:r.computedTotal,demo:r.demo,ok:false,warnings:['Danh sách đọc được chưa xác minh.']});
+ }
+ return result;
+}
+
+
+// Raw text and physical row reconstruction are two views of the SAME OCR pass.
+// Choose a more complete view only when the other is its consistent subset;
+// neither view counts as additional independent recognition evidence.
+export function choosePassLayout(raw,visual){
+ if(!visual?.rows?.length)return raw;
+ if(!raw?.rows?.length)return visual;
+ const compatible=raw.demo===visual.demo&&['declaredCount','declaredTotal'].every(k=>raw[k]==null||visual[k]==null||raw[k]===visual[k]);
+ const subset=(a,b)=>a.rows.every(x=>b.rows.some(y=>x.code===y.code&&x.amount===y.amount));
+ if(!compatible)return raw;
+ if(subset(raw,visual)&&(visual.rows.length>raw.rows.length||(visual.ok&&!raw.ok)))return visual;
+ return raw;
+}
+
+
+// An unreadable pass is not a contradictory reading. Expose a repeated,
+// complete candidate for review without granting authority to import it.
+// Never combine different lists or resolve a competing ID by arithmetic.
+export function repeatedReview(readings){
+ const passes=readings.filter(r=>r&&Array.isArray(r.rows));
+ const counts=[...new Set(passes.map(r=>r.declaredCount).filter(v=>v!=null))];
+ if(counts.length!==1||counts[0]<1)return null;
+ const key=r=>JSON.stringify([r.demo,r.rows.map(x=>[x.code,x.amount])]);
+ const full=passes.filter(r=>r.rows.length===counts[0]&&new Set(r.rows.map(x=>x.code)).size===counts[0]);
+ const first=full[0];
+ if(!first||full.filter(r=>key(r)===key(first)).length<2)return null;
+ if(!passes.every(r=>r.demo===first.demo&&r.rows.every(x=>first.rows.some(y=>x.code===y.code&&x.amount===y.amount))))return null;
+ const totals=[...new Set(passes.map(r=>r.declaredTotal).filter(v=>v!=null))];
+ return {...first,ok:false,declaredCount:counts[0],declaredTotal:totals.length===1?totals[0]:null,
+ warnings:['Danh sách được đọc lặp lại nhưng chưa xác minh đầy đủ. Không dùng làm nguồn A trước khi soát giấy gốc.'],notices:[]};
+}
+
+// Independent printed footer (read from pixels, never from calculated sum)
+// can resolve a missing total, but cannot override a contradictory reading.
+export function resolveMissingFooter(readings,total){
+ const draft=repeatedReview(readings);
+ if(!draft||!Number.isSafeInteger(total)||total<=0)return null;
+ if(readings.some(r=>r?.declaredTotal!=null&&r.declaredTotal!==total))return null;
+ // Recover only missing grand totals, never a group validation failure.
+ const matching=readings.filter(r=>r?.rows?.length===draft.rows.length&&r.declaredCount===draft.declaredCount&&r.rows.every((x,i)=>x.code===draft.rows[i].code&&x.amount===draft.rows[i].amount)&&Array.isArray(r.warnings)&&r.warnings.every(w=>w==='Tổng tiền không khớp hoặc chưa đọc được.'));
+ if(matching.length<2)return null;
+ const verified=validateReview(draft.rows,draft.declaredCount,total,draft.demo);
+ if(!verified.ok)return null;
+ return {...verified,notices:['Danh sách trùng nhau ở nhiều lượt; tổng tiền được đọc độc lập từ vùng cuối giấy. Vẫn phải soát từng mã và số tiền từ giấy gốc.']};
 }

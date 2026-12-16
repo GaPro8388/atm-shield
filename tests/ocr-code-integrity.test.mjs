@@ -50,3 +50,48 @@ test('an extra digit cannot be silently truncated during independent review',()=
  const a=read(SAMPLE.replace('901 902','123456789012 902'));
  assert.equal(matchesReviewedCodes(a.rows,['1234567890123','902','903']),false);
 });
+
+test('complete independently verified regions recover omitted rows but never override conflicting codes',()=>{
+ const full=read(),partial=read(SAMPLE.replace('901 902','902'));
+ const region={...full,recognitionMode:'word-regions',verifiedFields:true};
+ assert.equal(reconcilePhotoReadings([partial,partial,region]).ok,true);
+ assert.equal(reconcilePhotoReadings([partial,read(SAMPLE.replace('901 902','991 902')),region]).ok,false);
+ assert.equal(reconcilePhotoReadings([partial,partial,{...region,verifiedFields:false}]).ok,false);
+});
+
+import {reviewCandidates} from '../ocr-parser.js';
+test('incomplete or blank OCR pass leaves isolated human review candidates, never auto-approved',()=>{
+ const a=read(),b=read('unreadable');
+ const result=reconcilePhotoReadings([a,b]);
+ assert.equal(result.ok,false);assert.equal(result.rows.length,0);
+ const options=reviewCandidates([a,b,a]);assert.equal(options.length,1);assert.equal(options[0].rows.length,3);assert.equal(options[0].ok,false);
+});
+
+import {choosePassLayout} from '../ocr-parser.js';
+test('a partial raw layout can recover separated columns without counting the same pass twice',()=>{
+ const full=read(),partial=read(SAMPLE.replace('901 902','902'));
+ assert.deepEqual(choosePassLayout(partial,full).rows,full.rows);
+ assert.equal(reconcilePhotoReadings([choosePassLayout(partial,full)]).ok,false);
+ assert.equal(reconcilePhotoReadings([choosePassLayout(partial,full),choosePassLayout(partial,full)]).ok,true);
+ const conflicting=read(SAMPLE.replace('901 902','991 902'));
+ assert.deepEqual(choosePassLayout(conflicting,full).rows,conflicting.rows);
+});
+
+import {repeatedReview,resolveMissingFooter} from '../ocr-parser.js';
+test('two complete repeated lists survive an incomplete pass as an unverified draft',()=>{
+ const a=read(SAMPLE.replace(/Tổng tiền đi[^\n]*/,'')),b=read(SAMPLE.replace('901 902','902'));
+ const draft=repeatedReview([a,a,b]);assert.equal(draft.ok,false);assert.deepEqual(draft.rows,a.rows);
+ assert.equal(repeatedReview([a,a,read(SAMPLE.replace('901 902','991 902'))]),null);
+});
+test('independent printed total resolves missing footer only with repeated compatible lists',()=>{
+ const a=read(SAMPLE.replace(/Tổng tiền đi[^\n]*/,''));
+ assert.equal(resolveMissingFooter([a,a],270000000).ok,true);
+ assert.equal(resolveMissingFooter([a],270000000),null);
+ assert.equal(resolveMissingFooter([a,a],271000000),null);
+ assert.equal(resolveMissingFooter([a,a,read(SAMPLE.replace('270.000.000','271.000.000'))],270000000),null);
+});
+
+test('footer recovery does not waive group validation',()=>{
+ const a=read(SAMPLE.replace(/Tổng tiền đi[^\n]*/, '').replace('182.000.000','183.000.000'));
+ assert.equal(resolveMissingFooter([a,a],270000000),null);
+});

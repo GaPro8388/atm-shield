@@ -116,6 +116,60 @@ try:
         final=page.evaluate(READ_RECORD,'v2-field')['workspace']
         assert len(final['sessions'])==2
         assert [(a['code'],a['amount']) for a in final['sessions'][1]['atms']]==[(r['code'],r['amount']) for r in ROWS]
+        # A second, wholly fictional form exercises dense serif typography,
+        # six printed groups including empty groups, distant aligned fields,
+        # mixed billion/million headings and an independently printed footer.
+        # No actual authorization data, image, signatures or identifiers.
+        groups=[
+            {'heading':'1 ty 037 trieu dong','amount':1037000000,'ids':['7101','7202','7303']},
+            {'heading':'67 trieu dong','amount':67000000,'ids':[]},
+            {'heading':'2 ty 013 trieu dong','amount':2013000000,'ids':['7404','7505','7606','7707']},
+            {'heading':'83 trieu dong','amount':83000000,'ids':[]},
+            {'heading':'1 ty 025 trieu dong','amount':1025000000,'ids':['7808','7909','7010']},
+            {'heading':'99 trieu dong','amount':99000000,'ids':[]}
+        ]
+        expected=[(code,g['amount']) for g in groups for code in g['ids']]
+        total=sum(amount for _,amount in expected)
+        synthetic=page.evaluate("""({groups,total})=>{
+            const c=document.createElement('canvas');c.width=1750;c.height=2450;
+            const x=c.getContext('2d'),bg=x.createLinearGradient(0,0,1750,2450);
+            bg.addColorStop(0,'#dce1df');bg.addColorStop(1,'#f8f9f7');
+            x.fillStyle=bg;x.fillRect(0,0,1750,2450);x.fillStyle='#111';
+            x.font='bold 42px Times New Roman';x.fillText('PHIEU UY QUYEN GIA LAP - TEST',250,240);
+            x.font='30px Times New Roman';x.fillText('Chi dung de kiem thu, khong co gia tri nghiep vu.',140,350);
+            groups.forEach((g,i)=>{
+              const y=500+i*245;
+              x.font='bold 35px Times New Roman';x.fillText('* Loai may '+g.heading+':',130,y);
+              x.font='32px Times New Roman';x.fillText('Tong so:',155,y+43);x.fillText('may.',530,y+43);
+              x.fillText('Thanh tien:',815,y+43);x.fillText('dong.',1490,y+43);
+              x.fillText('Bang chu: theo phieu gia lap.',150,y+84);
+              x.fillText('Tiep quy cac may ATM:',150,y+130);
+              if(g.ids.length){
+                x.font='bold 35px Times New Roman';x.fillText(String(g.ids.length),440,y+43);
+                x.fillText(new Intl.NumberFormat('en-US').format(g.amount*g.ids.length),1200,y+43);
+                g.ids.forEach((code,j)=>x.fillText(code,580+j*115,y+130));
+              }
+              x.strokeStyle='#c2c7c7';x.lineWidth=1;x.beginPath();x.moveTo(120,y+170);x.lineTo(1620,y+170);x.stroke();
+            });
+            x.fillStyle='#111';x.font='bold 32px Times New Roman';
+            x.fillText('Tong cac loai may ATM can tiep quy la:',120,2000);x.fillText('10 May.',950,2000);
+            x.fillText('Tong tien di tiep quy cac may ATM la:',120,2050);
+            x.fillText(new Intl.NumberFormat('en-US').format(total)+' dong.',1050,2050);
+            return c.toDataURL('image/jpeg',.91).split(',')[1];
+        }""",{'groups':groups,'total':total})
+        page.locator('[data-field-nav="home"]').click()
+        page.wait_for_selector('.field-home-cards')
+        page.locator('#field-home-scan').click()
+        page.locator('[name="group"]').select_option('G5')
+        page.locator('#field-scan-auth').click()
+        page.locator('#ocr-gallery').set_input_files({'name':'synthetic-dense-six-groups.jpg','mimeType':'image/jpeg','buffer':base64.b64decode(synthetic)})
+        page.locator('#ocr-run').click()
+        page.wait_for_function("document.querySelector('#ocr-progress').hidden",timeout=300000)
+        actual=page.locator('#ocr-primary-table tbody tr').evaluate_all('rows=>rows.map(r=>[r.cells[0].textContent,Number(r.cells[1].textContent.replace(/[^0-9]/g,""))])')
+        assert [tuple(r) for r in actual]==expected,(actual,page.locator('#ocr-status').inner_text(),page.locator('#ocr-result').inner_text())
+        assert page.locator('#ocr-result .ocr-good').count()==1,(page.locator('#ocr-status').inner_text(),page.locator('#ocr-result').inner_text(),page.locator('#ocr-text').input_value())
+        assert page.locator('#ocr-import').is_disabled()
+        print('PASS dense serif synthetic authorization: 10 exact codes and amounts, six groups including blanks, independent totals')
         assert not errors,errors
         assert not external,external
         assert not writes,writes

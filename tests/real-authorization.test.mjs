@@ -42,3 +42,16 @@ test('unrecognized layouts can be reviewed without a DEMO gate, preserving codes
 test('account and phone numbers outside a recognized layout are never used as ATM rows',()=>{
   assert.equal(parse('GIẤY ỦY QUYỀN\nTài khoản: 123456789\nĐiện thoại: 0901234567\nTổng số máy: 2\nTổng tiền: 179000000').ok,false);
 });
+
+test('footer printed label and number split onto adjacent lines are recognized without guessing',()=>{
+ const wrapped=document.replace('là: 3 Máy.','là:\n3 Máy.').replace('là: 270.000.000 đồng.','là:\n270.000.000 đồng.');
+ const r=parse(wrapped);assert.equal(r.ok,true,JSON.stringify(r.warnings));assert.equal(r.declaredCount,3);assert.equal(r.declaredTotal,270000000);
+});
+test('unreadable footer cannot consume unrelated prose or invent the missing printed amount',()=>{
+ const broken=document.replace('là: 270.000.000 đồng.','là:\nGhi chú: 270.000.000 đồng.');
+ const r=parse(broken);assert.equal(r.ok,false);assert.equal(r.declaredTotal,null);
+});
+test('partial 10-machine synthetic authorization stays blocked even with readable count',()=>{
+ const text='GIAY UY QUYEN\nLoai may 17 trieu dong:\nTong so: 5 may. Thanh tien: 85000000 dong.\nTiep quy cac may ATM: 80001 80002 80003 80004 80005\nTong so may: 10\nTong tien: ?';
+ const r=parse(text);assert.equal(r.ok,false);assert.equal(r.rows.length,5);assert.equal(r.declaredCount,10);assert.equal(r.declaredTotal,null);
+});

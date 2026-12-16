@@ -33,7 +33,9 @@ try:
         text=page.locator('#ocr-text').input_value()
         page.locator('#ocr-text').fill(text.replace('270.000.000','271.000.000'))
         page.locator('#ocr-check').click()
-        assert page.locator('#ocr-result .ocr-warn').count()==1
+        assert page.locator('#ocr-result .ocr-warn').count()>=1
+        assert page.locator('#ocr-result tfoot.ocr-partial th').inner_text()=='TỔNG TẠM · CHƯA XÁC MINH'
+        assert '130' in page.locator('#ocr-build').inner_text()
         assert page.locator('#ocr-import').is_disabled()
         page.locator('#ocr-edit-table').click()
         page.get_by_label('Tổng số máy trên giấy gốc',exact=True).fill('3')

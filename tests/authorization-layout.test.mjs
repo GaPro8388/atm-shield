@@ -58,3 +58,58 @@ test('an unreadable group count may be counted only from distinct codes and inde
   assert.equal(resolveGroupCount({ok:false,value:null},{...fields,ids:['0142','0142']}).ok,false);
   assert.equal(resolveGroupCount({ok:false,value:null},{...fields,subtotal:{ok:true,value:'74000001'}}).ok,false);
 });
+
+import {strictListConsensus} from '../authorization-layout.js';
+test('whole numeric strip recovers independently repeated complete list with leading zeros',()=>{
+ assert.deepEqual(strictListConsensus(readings('0012   903  1001','0012 903 1001','0012 903 1001')),{ok:true,ids:['0012','903','1001']});
+ assert.equal(strictListConsensus(readings('0012 903','0012 903 1001')).ok,false);
+ assert.equal(strictListConsensus(readings('0012 903','0012 903','0012 9O3')).ok,false);
+ assert.equal(strictListConsensus(readings('0012 0012','0012 0012')).ok,false);
+});
+
+import {readVisualText} from '../authorization-layout.js';
+test('reflow physically aligned numeric columns without changing tokens',()=>{
+ const w=(text,x,y)=>({text,bbox:{x0:x,y0:y,x1:x+25,y1:y+12}});
+ const data={blocks:[{paragraphs:[{lines:[{words:[w('MA',0,40),w('ATM:',30,40)]},{words:[w('0012',200,41),w('903',300,42)]},{words:[w('TONG',0,60),w('TIEN',30,60)]}]}]}]};
+ assert.equal(readVisualText(data),'MA ATM: 0012 903\nTONG TIEN');
+});
+
+import {numberRectangle} from '../authorization-layout.js';
+test('footer crop survives missing unit and colon without inventing digits',()=>{
+ const w=(text,x)=>({text,bbox:{x0:x,y0:20,x1:x+30,y1:40}});
+ const line={words:[w('Tong',0),w('tien',40),w('la',80),w('001',200),w('234',240)]};
+ const rect=numberRectangle(line,{total:true,money:true});
+ assert.ok(rect.x<200&&rect.x+rect.width>270);
+ assert.equal(numberRectangle({words:line.words.slice(0,3)},{total:true,money:true}),null);
+});
+
+import {footerMoneyReading,footerLineRectangle} from '../authorization-layout.js';
+test('footer line reads only a labeled printed total, never the calculated row sum',()=>{
+ assert.equal(footerMoneyReading('Tong tien di tiep quy cac may ATM la: 12,345,000 dong.'),'12,345,000');
+ assert.equal(footerMoneyReading('12,345,000'),'');
+ assert.equal(footerMoneyReading('Tong tien: 123 456 789 dong.'),'123 456 789');
+ assert.equal(footerMoneyReading('Tong tien: 123 456 789 dong. 42'),'');
+ const rect=footerLineRectangle({words:[{text:'Tong',bbox:{x0:20,y0:40,x1:60,y1:60}}]},{width:800});
+ assert.ok(rect.x+rect.width===800&&rect.y<40);
+});
+
+import {footerValueStrip} from '../authorization-layout.js';
+test('footer value strip reads the missing right column using only observed label geometry',()=>{
+ const w=(text,x)=>({text,bbox:{x0:x,y0:40,x1:x+30,y1:60}});
+ const rect=footerValueStrip({words:[w('Tong',0),w('tien',40),w('la:',80)]},{width:800});
+ assert.ok(rect.x>110&&rect.x+rect.width===800&&rect.y<40&&rect.y+rect.height>60);
+ assert.equal(footerValueStrip({words:[w('Tong',0),w('tien',40)]},{width:800}),null);
+});
+
+import {inkBounds} from '../authorization-layout.js';
+test('wide footer crop retains isolated leading zero and punctuation pixels',()=>{
+ const w=100,h=20,d=new Uint8ClampedArray(w*h*4).fill(255);
+ for(const [x,y] of [[61,4],[70,15],[95,5]]){const i=(y*w+x)*4;d[i]=d[i+1]=d[i+2]=0;}
+ assert.deepEqual(inkBounds(d,w,h),{x:61,y:4,width:35,height:12});
+ assert.equal(inkBounds(new Uint8ClampedArray(w*h*4).fill(255),w,h),null);
+});
+
+test('footer label rejects multiple numeric fields and accepts separated thousands',()=>{
+ assert.equal(footerMoneyReading('Tong tien: 001 234 567 dong.'),'001 234 567');
+ assert.equal(footerMoneyReading('Tong tien: 12 dong 345 dong'),'');
+});
