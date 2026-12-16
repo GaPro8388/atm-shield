@@ -41,6 +41,48 @@ export function evaluateBrowserVision(texts){
  const draft=[...passes].sort((a,b)=>b.rows.length-a.rows.length)[0];
  return {...draft,ok:false,declaredCount:null,declaredTotal:null,warnings:[...new Set([...draft.warnings,...checked.warnings,'Bảng tạm chưa được xác minh. Soát giấy gốc và nhập lại hai tổng.'])],notices:['Vision Agent Web · giữ kết quả tạm, không tự tạo phiên.']};
 }
+// Separate numeric clusters by actual blank pixel columns, never by digit count.
+export function inkRuns(columns,height){
+ const runs=[];let start=-1;
+ for(let x=0;x<=columns.length;x++){
+  if(x<columns.length&&columns[x]>0){if(start<0)start=x;}
+  else if(start>=0){runs.push([start,x]);start=-1;}
+ }
+ const merged=[];
+ for(const run of runs){
+  const prev=merged.at(-1);
+  if(prev&&run[0]-prev[1]<Math.max(3,height*.24))prev[1]=run[1];
+  else merged.push(run);
+ }
+ return merged;
+}
+async function rereadNumericRegions(canvas,items,engine){
+ const output=[];
+ for(const item of items){
+  if(!/^\d{5,}$/.test(item.text.trim())){output.push(item);continue;}
+  const xs=item.poly.map(p=>p[0]),ys=item.poly.map(p=>p[1]);
+  const x=Math.max(0,Math.floor(Math.min(...xs))),y=Math.max(0,Math.floor(Math.min(...ys)));
+  const w=Math.min(canvas.width-x,Math.ceil(Math.max(...xs))-x),h=Math.min(canvas.height-y,Math.ceil(Math.max(...ys))-y);
+  if(w<2||h<2){output.push(item);continue;}
+  const pixels=canvas.getContext('2d').getImageData(x,y,w,h).data;
+  const columns=Array(w).fill(0);
+  for(let a=0;a<w;a++)for(let b=0;b<h;b++){const k=(b*w+a)*4;if(Math.min(pixels[k],pixels[k+1],pixels[k+2])<145)columns[a]++;}
+  const runs=inkRuns(columns,h);
+  if(runs.length<2||runs.length>20){output.push(item);continue;}
+  const parts=[];
+  for(const [left,right] of runs){
+   const c=document.createElement('canvas');c.width=(right-left+16)*2;c.height=(h+16)*2;
+   const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
+   ctx.drawImage(canvas,x+left,y,right-left,h,16,16,(right-left)*2,h*2);
+   const [result]=await engine.predict(c,{textDetLimitType:'min',textDetLimitSideLen:96,textRecScoreThresh:.5});
+   if(result.items.length!==1||!/^\d+$/.test(result.items[0].text.trim())){parts.length=0;break;}
+   parts.push({...result.items[0],poly:[[x+left,y],[x+right,y],[x+right,y+h],[x+left,y+h]]});
+  }
+  // If pixels or recognition are ambiguous, preserve the original draft.
+  output.push(...(parts.length===runs.length?parts:[item]));
+ }
+ return output;
+}
 let running=false;
 export async function scanBrowserVision(input,onProgress=()=>{}){
  if(running)throw Error('Agent đang đọc ảnh khác.');
@@ -59,7 +101,7 @@ export async function scanBrowserVision(input,onProgress=()=>{}){
    native.width=canvas.width*2;native.height=canvas.height*2;
    native.getContext('2d').drawImage(canvas,0,0,native.width,native.height);
    const [detail]=await engine.predict(native,{textDetLimitType:'max',textDetLimitSideLen:3200,textDetMaxSideLimit:4800,textDetUnclipRatio:1.2,textDetThresh:0.4,textRecScoreThresh:0.5});
-   texts.push(reflowVisionItems(detail.items));
+   texts.push(reflowVisionItems(await rereadNumericRegions(native,detail.items,engine)));
    metrics.push({detected:detail.metrics?.detectedBoxes,recognized:detail.items?.length,joined: texts.at(-1).length});
   }
   return {...evaluateBrowserVision(texts),rawText:texts[0],visionMetrics:metrics};
