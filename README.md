@@ -53,3 +53,6 @@ Kết quả quét: bảng hai cột Mã ATM và Số tiền (đ), mỗi máy m�
 - Tái sử dụng tiền xử lý đã kiểm thử ở PR #6: cân nghiêng nhẹ theo dòng chữ, bù nền theo vùng làm lượt đọc dự phòng, giới hạn độ phân giải và giữ ảnh màu. Thêm căn phối cảnh bốn góc do người dùng chọn khi ảnh chụp xéo (chưa tự phát hiện góc); không sửa nội dung chữ số. Công thức ánh xạ phối cảnh nghịch và nội suy song tuyến tính, tham khảo tài liệu OpenCV. Nghiên cứu: https://tesseract-ocr.github.io/tessdoc/ImproveQuality.html và https://docs.opencv.org/3.4/da/d6e/tutorial_py_geometric_transformations.html.
 - Sau OCR ảnh, ngay cả hai lượt thống nhất, CBGN phải nhập mã nhìn trực tiếp từ giấy cho từng dòng; nếu không khớp (kể cả số 0 đầu) khóa tạo phiên. Sau chỉnh bảng hoặc đổi ảnh, mọi xác nhận cũ mất hiệu lực. Không sao chép mã từ OCR. Cần soát số tiền và hai tổng theo giấy gốc. Tính năng này tăng thao tác nhưng là gate độc lập khi chưa có danh mục mã máy được phê duyệt. Không chứng minh OCR tuyệt đối chính xác, không thay thế quy trình nghiệp vụ.
 - Không dùng giấy thật trên môi trường công khai. Cần nghiệm thu trên ảnh giả lập tái hiện lỗi và điện thoại thật; không coi bộ ảnh tổng hợp là chứng nhận thực địa.
+
+## Vision Agent (nhánh thử nghiệm)
+Hướng dẫn chạy dịch vụ cục bộ: [vision_agent/README.md](vision_agent/README.md). Chỉ dữ liệu giả lập; không triển khai trên GitHub Pages.

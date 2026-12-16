@@ -1,0 +1,3 @@
+paddlepaddle>=3.0,<4
+paddleocr>=3.0,<4
+Pillow>=10,<13
