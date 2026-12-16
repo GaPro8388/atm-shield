@@ -19,9 +19,19 @@ export function reflowVisionItems(items){
  }
  return rows.sort((a,b)=>a.y-b.y).map(r=>r.items.sort((a,b)=>a.x-b.x).map(t=>t.text).join(' ')).join('\n');
 }
+// Normalize only known printed labels; never alter numeric tokens.
+export function normalizeVisionLabels(text){
+ return text.split('\n').map(line=>line
+  .replace(/^(\s*)Loi\s+m[aá]y\b/iu,'$1Loại máy')
+  .replace(/\bTng\s+s(?=\s*[:=])/giu,'Tổng số')
+  .replace(/\bThành\s+tin(?=\s*[:=])/giu,'Thành tiền')
+  .replace(/^(\s*)Tip\s+qu\b/iu,'$1Tiếp quỹ')
+  .replace(/^(\s*)Tng\s+tin(?=\s*[:=])/iu,'$1Tổng tiền')
+ ).join('\n');
+}
 export function evaluateBrowserVision(texts){
  if(!Array.isArray(texts)||texts.length!==2||texts.some(t=>typeof t!=='string'))throw Error('Agent chưa trả đủ hai lượt đọc.');
- const passes=texts.map(parseAuthorization),checked=reconcilePhotoReadings(passes);
+ const passes=texts.map(t=>parseAuthorization(normalizeVisionLabels(t))),checked=reconcilePhotoReadings(passes);
  if(checked.ok)return {...checked,notices:[...(checked.notices||[]),'Vision Agent Web · PaddleOCR hai lượt. Soát từng mã và số tiền từ giấy gốc.']};
  // Keep the best individual candidate, not a synthetic merged list. Never
  // authorize it based on row count. Human must enter printed totals again.
