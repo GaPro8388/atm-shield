@@ -1,7 +1,7 @@
-import {parseAuthorization,validateReview,SAMPLE,reconcilePhotoReadings,matchesReviewedCodes,preserveUnverifiedDraft} from './ocr-parser.js?v=vision-web-2';
-import {readAuthorizationLayout} from './authorization-layout.js?v=vision-web-2';
-import {readTemplate,fixtureCanvas,deskewCanvas,lightingCanvas,validPageQuad,rectifyPage} from './document-engine.js?v=vision-web-2';
-import {scanBrowserVision} from './browser-vision.js?v=vision-web-2';
+import {parseAuthorization,validateReview,SAMPLE,reconcilePhotoReadings,matchesReviewedCodes,preserveUnverifiedDraft} from './ocr-parser.js?v=vision-web-4';
+import {readAuthorizationLayout} from './authorization-layout.js?v=vision-web-4';
+import {readTemplate,fixtureCanvas,deskewCanvas,lightingCanvas,validPageQuad,rectifyPage} from './document-engine.js?v=vision-web-4';
+import {scanBrowserVision} from './browser-vision.js?v=vision-web-4';
 const base=new URL('./vendor/ocr/',import.meta.url);
 let loading;
 function library(){if(globalThis.Tesseract)return Promise.resolve(globalThis.Tesseract);if(!loading)loading=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=new URL('tesseract.min.js',base).href;s.onload=()=>globalThis.Tesseract?resolve(globalThis.Tesseract):reject(Error('Không khởi tạo được OCR.'));s.onerror=()=>{s.remove();loading=null;reject(Error('Chưa tải được bộ OCR. Kết nối mạng hoặc chạy npm run prepare:ocr.'));};document.head.append(s);});return loading;}

@@ -1,5 +1,6 @@
+import {readInkStrip} from './code-strip.js?v=strip-2';
 // Dynamic word coordinates from OCR, not fixed coordinates or bank presets.
-import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=vision-web-2';
+import {parseAuthorization,parseAuthorizationAmount} from './ocr-parser.js?v=vision-web-4';
 const norm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
 const midpoint=line=>(line.bbox.y0+line.bbox.y1)/2;
 const words=line=>(line?.words||[]).filter(word=>word.bbox&&word.text?.trim());
@@ -158,9 +159,11 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
     const countLabel=words(group.count).find(word=>/^(?:so|tongso)[:=]?$/.test(norm(word.text)));
     const amountInk=amountLabel&&words(group.subtotal).some(word=>word.bbox.x0>amountLabel.bbox.x1&&/\d/.test(word.text));
     const countInk=countLabel&&words(group.count).some(word=>word.bbox.x0>countLabel.bbox.x1&&(!amountLabel||word.bbox.x1<amountLabel.bbox.x0)&&/\d/.test(word.text));
+    const b=label?.bbox,h=b?b.y1-b.y0:0;
+    const strip=label?await readInkStrip(source,{x:b.x1+h*.15,y:b.y0-h*.35,width:source.width-b.x1-h*.2,height:h*1.85},recognize):null;
     // Printed blank templates are not machines. The independently read grand
     // count and total must still account for every nonempty group.
-    if(label&&!candidates.length&&!amountInk&&!countInk) {
+    if(label&&!strip&&!candidates.length&&!amountInk&&!countInk) {
       groups.push({amount,count:'',subtotal:'',ids:[]});onProgress(++done/(layout.groups.length+2));continue;
     }
     let count=await readNumber(numberRectangle(group.count),{required:true});
@@ -168,8 +171,8 @@ export async function readAuthorizationLayout(source,data,recognize,onProgress=(
     const ids=[];
     if(!label)issues.push('Nhóm '+(index+1)+': chưa xác định rõ vùng mã máy.');
     else {
-      const b=label.bbox,h=b.y1-b.y0;
-      for(const candidate of candidates) {
+      if(strip)ids.push(...strip);
+      else for(const candidate of candidates) {
         const box=candidate.bbox;
         const result=await readNumber({x:box.x0-4,y:b.y0-h*.5,width:box.x1-box.x0+8,height:h*1.65},{word:true});
         if(!result.ok)issues.push('Nhóm '+(index+1)+': có mã máy chưa được hai lượt đọc thống nhất.');
