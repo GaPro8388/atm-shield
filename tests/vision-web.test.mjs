@@ -11,3 +11,9 @@ test('two consistent passes are reviewable, one incomplete pass is only a draft'
  const r=evaluateBrowserVision([SAMPLE,'']);assert.equal(r.ok,false);assert.equal(r.rows.length,3);assert.equal(r.declaredTotal,null);
 });
 test('same total with substituted identity is blocked',()=>assert.equal(evaluateBrowserVision([SAMPLE,SAMPLE.replace('901 902','991 902')]).ok,false));
+
+test('observed damaged labels retain digits and independent printed totals',()=>{
+ const raw=SAMPLE.replaceAll('Loại máy','Loi máy').replaceAll('triệu đồng','triu đồng').replaceAll('Tổng số:','Tng s:').replaceAll('Thành tiền:','Thành tin:').replaceAll('Tiếp quỹ','Tip qu').replace('Tổng các loại máy ATM cần tiếp quỹ là','Tng các loi máy ATM cn tip qu là').replace('Tổng tiền đi tiếp quỹ các máy ATM là','Tng tin đi tip qu các máy ATM là');
+ assert.equal(evaluateBrowserVision([raw,raw]).ok,true);
+ assert.equal(evaluateBrowserVision([raw,raw.replace('270.000.000','271.000.000')]).ok,false);
+});
