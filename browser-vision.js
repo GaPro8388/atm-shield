@@ -1,0 +1,47 @@
+import {parseAuthorization,reconcilePhotoReadings} from './ocr-parser.js?v=vision-web-1';
+import {lightingCanvas} from './document-engine.js?v=vision-web-1';
+
+export function reflowVisionItems(items){
+ const tokens=(items||[]).flatMap(item=>{
+  if(typeof item?.text!=='string'||!item.text.trim()||!Array.isArray(item.poly)||item.poly.length<4)return [];
+  const x=item.poly.map(p=>p[0]),y=item.poly.map(p=>p[1]);
+  if([...x,...y].some(v=>!Number.isFinite(v)))return [];
+  const top=Math.min(...y),bottom=Math.max(...y);
+  return bottom>top?[{text:item.text.trim(),x:Math.min(...x),y:(top+bottom)/2,h:bottom-top}]:[];
+ });
+ if(!tokens.length)return '';
+ const heights=tokens.map(t=>t.h).sort((a,b)=>a-b),typical=heights[Math.floor(heights.length/2)];
+ const rows=[];
+ for(const t of tokens.sort((a,b)=>a.y-b.y)){
+  const match=rows.slice(-6).filter(r=>Math.abs(r.y-t.y)<=typical*.55).sort((a,b)=>Math.abs(a.y-t.y)-Math.abs(b.y-t.y))[0];
+  if(match){match.items.push(t);match.y=match.items.reduce((n,w)=>n+w.y,0)/match.items.length;}
+  else rows.push({y:t.y,items:[t]});
+ }
+ return rows.sort((a,b)=>a.y-b.y).map(r=>r.items.sort((a,b)=>a.x-b.x).map(t=>t.text).join(' ')).join('\n');
+}
+export function evaluateBrowserVision(texts){
+ if(!Array.isArray(texts)||texts.length!==2||texts.some(t=>typeof t!=='string'))throw Error('Agent chưa trả đủ hai lượt đọc.');
+ const passes=texts.map(parseAuthorization),checked=reconcilePhotoReadings(passes);
+ if(checked.ok)return {...checked,notices:[...(checked.notices||[]),'Vision Agent Web · PaddleOCR hai lượt. Soát từng mã và số tiền từ giấy gốc.']};
+ // Keep the best individual candidate, not a synthetic merged list. Never
+ // authorize it based on row count. Human must enter printed totals again.
+ const draft=[...passes].sort((a,b)=>b.rows.length-a.rows.length)[0];
+ return {...draft,ok:false,declaredCount:null,declaredTotal:null,warnings:[...new Set([...draft.warnings,...checked.warnings,'Bảng tạm chưa được xác minh. Soát giấy gốc và nhập lại hai tổng.'])],notices:['Vision Agent Web · giữ kết quả tạm, không tự tạo phiên.']};
+}
+let running=false;
+export async function scanBrowserVision(input,onProgress=()=>{}){
+ if(running)throw Error('Agent đang đọc ảnh khác.');
+ running=true;let engine;
+ try{
+  onProgress('Đang tải bộ não PaddleOCR Web từ ứng dụng…');
+  const {createVisionEngine}=await import('./vendor/vision/engine.js');
+  engine=await createVisionEngine();
+  const texts=[];
+  for(const [i,canvas] of [input.rotation,lightingCanvas(input.rotation)].entries()){
+   onProgress('Vision Agent đang đọc ảnh '+(i+1)+'/2…');
+   const [page]=await engine.predict(canvas,{textDetLimitType:'max',textDetLimitSideLen:1920,textDetMaxSideLimit:3200,textRecScoreThresh:0.5});
+   texts.push(reflowVisionItems(page.items));
+  }
+  return evaluateBrowserVision(texts);
+ }finally{try{if(engine)await engine.dispose();}finally{running=false;}}
+}
