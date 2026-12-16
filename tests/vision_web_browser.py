@@ -27,7 +27,7 @@ try:
         page.wait_for_function("!document.querySelector('#ocr-vision').disabled")
         page.locator('#ocr-vision').click()
         page.wait_for_function("document.querySelector('#ocr-progress').hidden",timeout=360000)
-        assert page.locator('#ocr-result .ocr-good').count()==1,(page.locator('#ocr-status').inner_text(),page.locator('#ocr-result').inner_text())
+        assert page.locator('#ocr-result .ocr-good').count()==1,(page.locator('#ocr-status').inner_text(),page.locator('#ocr-result').inner_text(),page.locator('#ocr-text').input_value())
         expected=[['901',91000000],['902',91000000],['903',88000000]]
         actual=page.locator('#ocr-result tbody tr').evaluate_all("rows=>rows.map(r=>[r.cells[0].textContent,Number(r.cells[1].textContent.replace(/[^0-9]/g,''))])")
         assert actual==expected,actual

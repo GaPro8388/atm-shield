@@ -36,12 +36,13 @@ export async function scanBrowserVision(input,onProgress=()=>{}){
   onProgress('Đang tải bộ não PaddleOCR Web từ ứng dụng…');
   const {createVisionEngine}=await import('./vendor/vision/engine.js');
   engine=await createVisionEngine();
-  const texts=[];
+  const texts=[],metrics=[];
   for(const [i,canvas] of [input.rotation,lightingCanvas(input.rotation)].entries()){
    onProgress('Vision Agent đang đọc ảnh '+(i+1)+'/2…');
    const [page]=await engine.predict(canvas,{textDetLimitType:'max',textDetLimitSideLen:1920,textDetMaxSideLimit:3200,textRecScoreThresh:0.5});
    texts.push(reflowVisionItems(page.items));
+   metrics.push({detected:page.metrics?.detectedBoxes,recognized:page.items?.length,joined: texts.at(-1).length});
   }
-  return evaluateBrowserVision(texts);
+  return {...evaluateBrowserVision(texts),rawText:texts[0],visionMetrics:metrics};
  }finally{try{if(engine)await engine.dispose();}finally{running=false;}}
 }

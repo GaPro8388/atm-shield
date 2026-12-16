@@ -31,6 +31,7 @@ jobs:
         run: |
           python -m pip install playwright
           python -m playwright install --with-deps chromium
+          python tests/vision_web_browser.py
           python tests/ocr_browser.py
           python tests/document_benchmark.py
           python tests/browser.py
@@ -38,7 +39,6 @@ jobs:
           python tests/field_ocr_browser.py
           python tests/real_authorization_browser.py
           python tests/photographic_authorization_browser.py
-          python tests/vision_web_browser.py
       - name: Upload field interface review evidence
         uses: actions/upload-artifact@v4
         with:
