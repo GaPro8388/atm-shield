@@ -1,6 +1,6 @@
-import {readInkStrip} from './code-strip.js?v=strip-1';
-import {parseAuthorization,reconcilePhotoReadings} from './ocr-parser.js?v=vision-web-3';
-import {lightingCanvas} from './document-engine.js?v=vision-web-3';
+import {readInkStrip} from './code-strip.js?v=strip-2';
+import {parseAuthorization,reconcilePhotoReadings} from './ocr-parser.js?v=vision-web-4';
+import {lightingCanvas} from './document-engine.js?v=vision-web-4';
 
 export function visionRows(items){
  const tokens=(items||[]).flatMap(item=>{
