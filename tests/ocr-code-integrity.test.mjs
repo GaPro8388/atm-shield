@@ -76,3 +76,17 @@ test('a partial raw layout can recover separated columns without counting the sa
  const conflicting=read(SAMPLE.replace('901 902','991 902'));
  assert.deepEqual(choosePassLayout(conflicting,full).rows,conflicting.rows);
 });
+
+import {repeatedReview,resolveMissingFooter} from '../ocr-parser.js';
+test('two complete repeated lists survive an incomplete pass as an unverified draft',()=>{
+ const a=read(SAMPLE.replace(/Tổng tiền đi[^\n]*/,'')),b=read(SAMPLE.replace('901 902','902'));
+ const draft=repeatedReview([a,a,b]);assert.equal(draft.ok,false);assert.deepEqual(draft.rows,a.rows);
+ assert.equal(repeatedReview([a,a,read(SAMPLE.replace('901 902','991 902'))]),null);
+});
+test('independent printed total resolves missing footer only with repeated compatible lists',()=>{
+ const a=read(SAMPLE.replace(/Tổng tiền đi[^\n]*/,''));
+ assert.equal(resolveMissingFooter([a,a],270000000).ok,true);
+ assert.equal(resolveMissingFooter([a],270000000),null);
+ assert.equal(resolveMissingFooter([a,a],271000000),null);
+ assert.equal(resolveMissingFooter([a,a,read(SAMPLE.replace('270.000.000','271.000.000'))],270000000),null);
+});

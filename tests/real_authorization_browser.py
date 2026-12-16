@@ -167,7 +167,7 @@ try:
         page.wait_for_function("document.querySelector('#ocr-progress').hidden",timeout=300000)
         actual=page.locator('#ocr-primary-table tbody tr').evaluate_all('rows=>rows.map(r=>[r.cells[0].textContent,Number(r.cells[1].textContent.replace(/[^0-9]/g,""))])')
         assert [tuple(r) for r in actual]==expected,(actual,page.locator('#ocr-status').inner_text(),page.locator('#ocr-result').inner_text())
-        assert page.locator('#ocr-result .ocr-good').count()==1,page.locator('#ocr-status').inner_text()
+        assert page.locator('#ocr-result .ocr-good').count()==1,(page.locator('#ocr-status').inner_text(),page.locator('#ocr-result').inner_text(),page.locator('#ocr-text').input_value())
         assert page.locator('#ocr-import').is_disabled()
         print('PASS dense serif synthetic authorization: 10 exact codes and amounts, six groups including blanks, independent totals')
         assert not errors,errors

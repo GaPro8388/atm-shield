@@ -319,6 +319,20 @@ export async function readIndependentFooter(source,data,recognize){
  const rect=footerLineRectangle(line,source);
  if(!rect)return null;
  const readings=[];
+ // Crop the numeric field separately from the long label. Large blank
+ // spaces can split the two into independent Tesseract text blocks.
+ const strip=footerValueStrip(line,source);
+ if(strip){
+  for(const mode of ['7','13','8']){
+   for(const variant of ['raw','binary']){
+    const img=crop(source,{...strip,tight:true},variant);
+    if(!img)continue;
+    const result=await recognize(img,mode,{tessedit_char_whitelist:''});
+    const value=norm(result.text).match(/^(\d{1,3}(?:[., ]\d{3})+|\d+)\s*(?:dong|vnd|d)?[.;]?$/);
+    if(value)readings.push({text:value[1]});
+   }
+  }
+ }
  for(const mode of ['7','13','6']){
   for(const variant of ['raw','binary']){
    const img=crop(source,rect,variant);

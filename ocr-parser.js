@@ -183,3 +183,32 @@ export function choosePassLayout(raw,visual){
  if(subset(raw,visual)&&(visual.rows.length>raw.rows.length||(visual.ok&&!raw.ok)))return visual;
  return raw;
 }
+
+
+// An unreadable pass is not a contradictory reading. Expose a repeated,
+// complete candidate for review without granting authority to import it.
+// Never combine different lists or resolve a competing ID by arithmetic.
+export function repeatedReview(readings){
+ const passes=readings.filter(r=>r&&Array.isArray(r.rows));
+ const counts=[...new Set(passes.map(r=>r.declaredCount).filter(v=>v!=null))];
+ if(counts.length!==1||counts[0]<1)return null;
+ const key=r=>JSON.stringify([r.demo,r.rows.map(x=>[x.code,x.amount])]);
+ const full=passes.filter(r=>r.rows.length===counts[0]&&new Set(r.rows.map(x=>x.code)).size===counts[0]);
+ const first=full[0];
+ if(!first||full.filter(r=>key(r)===key(first)).length<2)return null;
+ if(!passes.every(r=>r.demo===first.demo&&r.rows.every(x=>first.rows.some(y=>x.code===y.code&&x.amount===y.amount))))return null;
+ const totals=[...new Set(passes.map(r=>r.declaredTotal).filter(v=>v!=null))];
+ return {...first,ok:false,declaredCount:counts[0],declaredTotal:totals.length===1?totals[0]:null,
+ warnings:['Danh sách được đọc lặp lại nhưng chưa xác minh đầy đủ. Không dùng làm nguồn A trước khi soát giấy gốc.'],notices:[]};
+}
+
+// Independent printed footer (read from pixels, never from calculated sum)
+// can resolve a missing total, but cannot override a contradictory reading.
+export function resolveMissingFooter(readings,total){
+ const draft=repeatedReview(readings);
+ if(!draft||!Number.isSafeInteger(total)||total<=0)return null;
+ if(readings.some(r=>r?.declaredTotal!=null&&r.declaredTotal!==total))return null;
+ const verified=validateReview(draft.rows,draft.declaredCount,total,draft.demo);
+ if(!verified.ok)return null;
+ return {...verified,notices:['Danh sách trùng nhau ở nhiều lượt; tổng tiền được đọc độc lập từ vùng cuối giấy. Vẫn phải soát từng mã và số tiền từ giấy gốc.']};
+}
