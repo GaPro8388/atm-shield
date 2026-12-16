@@ -53,8 +53,14 @@ export async function scanBrowserVision(input,onProgress=()=>{}){
   for(const [i,canvas] of [input.rotation,lightingCanvas(input.rotation)].entries()){
    onProgress('Vision Agent đang đọc ảnh '+(i+1)+'/2…');
    const [page]=await engine.predict(canvas,{textDetLimitType:'max',textDetLimitSideLen:1920,textDetMaxSideLimit:3200,textRecScoreThresh:0.5});
-   texts.push(reflowVisionItems(page.items));
-   metrics.push({detected:page.metrics?.detectedBoxes,recognized:page.items?.length,joined: texts.at(-1).length});
+   // A second detection at native resolution can separate adjacent printed codes.
+   // Never split a recognized digit string by assumed code length.
+   const native = document.createElement('canvas');
+   native.width=canvas.width*2;native.height=canvas.height*2;
+   native.getContext('2d').drawImage(canvas,0,0,native.width,native.height);
+   const [detail]=await engine.predict(native,{textDetLimitType:'max',textDetLimitSideLen:3200,textDetMaxSideLimit:4800,textRecScoreThresh:0.5});
+   texts.push(reflowVisionItems(detail.items));
+   metrics.push({detected:page.metrics?.detectedBoxes,recognized:detail.items?.length,joined: texts.at(-1).length});
   }
   return {...evaluateBrowserVision(texts),rawText:texts[0],visionMetrics:metrics};
  }finally{try{if(engine)await engine.dispose();}finally{running=false;}}
