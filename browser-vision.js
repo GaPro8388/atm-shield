@@ -1,15 +1,15 @@
-import {parseAuthorization,reconcilePhotoReadings} from './ocr-parser.js?v=vision-web-1';
-import {lightingCanvas} from './document-engine.js?v=vision-web-1';
+import {parseAuthorization,reconcilePhotoReadings} from './ocr-parser.js?v=vision-web-2';
+import {lightingCanvas} from './document-engine.js?v=vision-web-2';
 
-export function reflowVisionItems(items){
+export function visionRows(items){
  const tokens=(items||[]).flatMap(item=>{
   if(typeof item?.text!=='string'||!item.text.trim()||!Array.isArray(item.poly)||item.poly.length<4)return [];
   const x=item.poly.map(p=>p[0]),y=item.poly.map(p=>p[1]);
   if([...x,...y].some(v=>!Number.isFinite(v)))return [];
   const top=Math.min(...y),bottom=Math.max(...y);
-  return bottom>top?[{text:item.text.trim(),x:Math.min(...x),y:(top+bottom)/2,h:bottom-top}]:[];
+  return bottom>top?[{text:item.text.trim(),x:Math.min(...x),right:Math.max(...x),top,bottom,y:(top+bottom)/2,h:bottom-top}]:[];
  });
- if(!tokens.length)return '';
+ if(!tokens.length)return [];
  const heights=tokens.map(t=>t.h).sort((a,b)=>a-b),typical=heights[Math.floor(heights.length/2)];
  const rows=[];
  for(const t of tokens.sort((a,b)=>a.y-b.y)){
@@ -17,7 +17,9 @@ export function reflowVisionItems(items){
   if(match){match.items.push(t);match.y=match.items.reduce((n,w)=>n+w.y,0)/match.items.length;}
   else rows.push({y:t.y,items:[t]});
  }
- return rows.sort((a,b)=>a.y-b.y).map(r=>r.items.sort((a,b)=>a.x-b.x).map(t=>t.text).join(' ')).join('\n');
+ return rows.sort((a,b)=>a.y-b.y).map(r=>({...r,items:r.items.sort((a,b)=>a.x-b.x)}));
+}
+export function reflowVisionItems(items){return visionRows(items).map(r=>r.items.map(t=>t.text).join(' ')).join('\n');
 }
 // Normalize only known printed labels; never alter numeric tokens.
 export function normalizeVisionLabels(text){
@@ -56,54 +58,96 @@ export function inkRuns(columns,height){
  }
  return merged;
 }
-async function rereadNumericRegions(canvas,items,engine){
- const output=[];
- for(const item of items){
-  if(!/^\d{5,}$/.test(item.text.trim())){output.push(item);continue;}
-  const xs=item.poly.map(p=>p[0]),ys=item.poly.map(p=>p[1]);
-  const x=Math.max(0,Math.floor(Math.min(...xs))),y=Math.max(0,Math.floor(Math.min(...ys)));
-  const w=Math.min(canvas.width-x,Math.ceil(Math.max(...xs))-x),h=Math.min(canvas.height-y,Math.ceil(Math.max(...ys))-y);
-  if(w<2||h<2){output.push(item);continue;}
-  const pixels=canvas.getContext('2d').getImageData(x,y,w,h).data;
-  const columns=Array(w).fill(0);
-  for(let a=0;a<w;a++)for(let b=0;b<h;b++){const k=(b*w+a)*4;if(Math.min(pixels[k],pixels[k+1],pixels[k+2])<145)columns[a]++;}
-  const runs=inkRuns(columns,h);
-  if(runs.length<2||runs.length>20){output.push(item);continue;}
-  const parts=[];
-  for(const [left,right] of runs){
-   const c=document.createElement('canvas');c.width=(right-left+16)*2;c.height=(h+16)*2;
-   const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
-   ctx.drawImage(canvas,x+left,y,right-left,h,16,16,(right-left)*2,h*2);
-   const [result]=await engine.predict(c,{textDetLimitType:'min',textDetLimitSideLen:96,textRecScoreThresh:.5});
-   if(result.items.length!==1||!/^\d+$/.test(result.items[0].text.trim())){parts.length=0;break;}
-   parts.push({...result.items[0],poly:[[x+left,y],[x+right,y],[x+right,y+h],[x+left,y+h]]});
-  }
-  // If pixels or recognition are ambiguous, preserve the original draft.
-  output.push(...(parts.length===runs.length?parts:[item]));
+const fold=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
+const atmLabel=/^(?:tiep\s+quy\s+(?:cac\s+)?may\s+atm|(?:danh\s+sach\s+)?ma\s+(?:may\s+)?atm)\s*[:=]?\s*/;
+export function readCodeLine(text,{numericOnly=false}={}){
+ const line=fold(normalizeVisionLabels(String(text))).replace(/\s+/g,' ').trim();
+ const match=atmLabel.exec(line);
+ if(!numericOnly&&!match)return null;
+ const value=(match?line.slice(match[0].length):line).trim();
+ // Preserve literal numeric groups. No fixed code lengths, digit repair or
+ // arithmetic-based selection. Blank is not a successful numeric read.
+ return /^\d{1,12}(?:[\s,;]+\d{1,12})*$/.test(value)?value.split(/[\s,;]+/):null;
+}
+function cropLine(canvas,row,fieldOnly){
+ const tokens=row.items,first=tokens[0],h=Math.max(...tokens.map(t=>t.h));
+ const label=fieldOnly?tokens.find(t=>{const v=fold(normalizeVisionLabels(t.text));const m=atmLabel.exec(v);return m&&v.slice(m[0].length).trim()==='';}):null;
+ if(fieldOnly&&!label)return null;
+ const left=Math.max(0,Math.floor(label?label.right+1:first.x-h*.4));
+ const right=Math.min(canvas.width,Math.ceil(Math.max(...tokens.map(t=>t.right))+h*.8));
+ const top=Math.max(0,Math.floor(Math.min(...tokens.map(t=>t.top))-h*.23));
+ const bottom=Math.min(canvas.height,Math.ceil(Math.max(...tokens.map(t=>t.bottom))+h*.23));
+ if(right-left<3||bottom-top<3)return null;
+ const w=right-left,hh=bottom-top;
+ // Trim outer whitespace by actual ink, not expected ATM count or length.
+ const local=document.createElement('canvas');local.width=w;local.height=hh;
+ const ctx=local.getContext('2d',{willReadFrequently:true});ctx.drawImage(canvas,left,top,w,hh,0,0,w,hh);
+ const data=ctx.getImageData(0,0,w,hh).data;
+ let x0=w,y0=hh,x1=-1,y1=-1;
+ for(let y=0;y<hh;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;if(Math.min(data[i],data[i+1],data[i+2])<130){x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x);y1=Math.max(y1,y);}
  }
- return output;
+ if(x1<x0||y1<y0)return null;
+ const cw=x1-x0+1,ch=y1-y0+1,scale=Math.min(3,Math.max(1,56/ch),2600/cw);
+ const out=document.createElement('canvas');out.width=Math.ceil(cw*scale)+32;out.height=Math.ceil(ch*scale)+32;
+ const ox=out.getContext('2d');ox.fillStyle='#fff';ox.fillRect(0,0,out.width,out.height);ox.drawImage(local,x0,y0,cw,ch,16,16,out.width-32,out.height-32);
+ return out;
+}
+// The page model locates the actual field; a separate OCR engine reads its
+// pixels directly. A targeted read from two distinct image preparations
+// must agree later in the same document validator. No digit edits by rules.
+async function readDocumentRows(canvas,items,recognize){
+ const lines=[],issues=[];
+ for(const row of visionRows(items)){
+  const original=row.items.map(t=>t.text).join(' ');
+  const normalized=fold(normalizeVisionLabels(original));
+  const anchor=atmLabel.exec(normalized);
+  if(!anchor||!normalized.slice(anchor[0].length).trim()){
+   lines.push(original);continue;
+  }
+  let codeList=null;
+  if(recognize){
+   const field=cropLine(canvas,row,true);
+   if(field){
+    const answer=await recognize(field,'7',{tessedit_char_whitelist:'0123456789 ,;',preserve_interword_spaces:'1'});
+    codeList=readCodeLine(answer.text,{numericOnly:true});
+   }
+   if(!codeList){
+    const whole=cropLine(canvas,row,false);
+    if(whole){
+     const answer=await recognize(whole,'7',{preserve_interword_spaces:'1'});
+     codeList=readCodeLine(answer.text);
+    }
+   }
+  }
+  if(codeList){lines.push('Tiếp quỹ các máy ATM: '+codeList.join(' '));}
+  else {lines.push(original);issues.push('Có vùng mã ATM chưa đọc được độc lập.');}
+ }
+ return {text:lines.join('\n'),issues};
 }
 let running=false;
-export async function scanBrowserVision(input,onProgress=()=>{}){
+export async function scanBrowserVision(input,onProgress=()=>{},recognize=null){
  if(running)throw Error('Agent đang đọc ảnh khác.');
  running=true;let engine;
  try{
   onProgress('Đang tải bộ não PaddleOCR Web từ ứng dụng…');
   const {createVisionEngine}=await import('./vendor/vision/engine.js');
   engine=await createVisionEngine();
-  const texts=[],metrics=[];
+  const texts=[],metrics=[],issues=[];
   for(const [i,canvas] of [input.rotation,lightingCanvas(input.rotation)].entries()){
    onProgress('Vision Agent đang đọc ảnh '+(i+1)+'/2…');
-   const [page]=await engine.predict(canvas,{textDetLimitType:'max',textDetLimitSideLen:1920,textDetMaxSideLimit:3200,textRecScoreThresh:0.5});
    // A second detection at native resolution can separate adjacent printed codes.
    // Never split a recognized digit string by assumed code length.
    const native = document.createElement('canvas');
    native.width=canvas.width*2;native.height=canvas.height*2;
    native.getContext('2d').drawImage(canvas,0,0,native.width,native.height);
    const [detail]=await engine.predict(native,{textDetLimitType:'max',textDetLimitSideLen:3200,textDetMaxSideLimit:4800,textDetUnclipRatio:1.2,textDetThresh:0.4,textRecScoreThresh:0.5});
-   texts.push(reflowVisionItems(await rereadNumericRegions(native,detail.items,engine)));
+   const read=await readDocumentRows(native,detail.items,recognize);
+   texts.push(read.text);issues.push(...read.issues);
    metrics.push({detected:detail.metrics?.detectedBoxes,recognized:detail.items?.length,joined: texts.at(-1).length});
   }
-  return {...evaluateBrowserVision(texts),rawText:texts[0],visionMetrics:metrics};
+  const result=evaluateBrowserVision(texts);
+  if(issues.length){result.ok=false;result.warnings=[...new Set([...result.warnings,...issues])];}
+  return {...result,rawText:texts[0],visionMetrics:metrics};
  }finally{try{if(engine)await engine.dispose();}finally{running=false;}}
 }

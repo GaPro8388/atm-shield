@@ -17,3 +17,13 @@ test('observed damaged labels retain digits and independent printed totals',()=>
  assert.equal(evaluateBrowserVision([raw,raw]).ok,true);
  assert.equal(evaluateBrowserVision([raw,raw.replace('270.000.000','271.000.000')]).ok,false);
 });
+
+
+import {readCodeLine} from '../browser-vision.js';
+test('targeted OCR returns literal codes without guessing or fixed lengths',()=>{
+ assert.deepEqual(readCodeLine('Tiếp quỹ các máy ATM: 0071 00832'),['0071','00832']);
+ assert.deepEqual(readCodeLine('0071 00832',{numericOnly:true}),['0071','00832']);
+ assert.equal(readCodeLine('Tiếp quỹ các máy ATM: 00I2'),null);
+ assert.equal(readCodeLine('Thành tiền: 0071'),null);
+ assert.equal(readCodeLine(''),null);
+});

@@ -56,3 +56,6 @@ Kết quả quét: bảng hai cột Mã ATM và Số tiền (đ), mỗi máy m�
 
 ## Vision Agent Web — thử nghiệm không cần máy chủ
 Nhánh feature/vision-agent-web dùng PaddleOCR.js PP-OCRv6 tiếng Việt và ONNX Runtime Web WASM một luồng. GitHub Actions build và tải model từ nguồn chính thức, đóng gói model và runtime trong GitHub Pages cùng nguồn. Ảnh xử lý trên trình duyệt, không gửi ảnh lên GitHub/AI cloud. `npm install`, `npm run prepare:ocr`, `npm run prepare:vision`, sau đó chạy máy chủ static để test. Có nút Vision Agent riêng trong scanner để không thay thế OCR hiện tại trước nghiệm thu. Kiểm thử inference thật và tạo phiên phải PASS; chưa xác nhận Safari iOS hay bộ ảnh khó. Chỉ giấy giả lập. Không cần laptop/VPS để chạy bản Pages sau khi phát hành. Qwen/Ollama không chạy trong bản này.
+
+### Vision Web: đọc vùng mã bằng hai engine
+PaddleOCR phát hiện bố cục và đọc cơ cấu/tổng; Tesseract đọc lại vùng mã trên pixel ở hai ảnh chuẩn bị khác nhau. Không sửa chữ số bằng độ dài hay tổng tiền. Các lượt không thống nhất chỉ hiển thị nháp, soát mã và hai tổng độc lập trước tạo phiên. Chưa công nhận kết quả trên thiết bị thật cho đến khi nghiệm thu.

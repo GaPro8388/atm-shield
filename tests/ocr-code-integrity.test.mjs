@@ -50,3 +50,14 @@ test('an extra digit cannot be silently truncated during independent review',()=
  const a=read(SAMPLE.replace('901 902','123456789012 902'));
  assert.equal(matchesReviewedCodes(a.rows,['1234567890123','902','903']),false);
 });
+
+
+import {preserveUnverifiedDraft} from '../ocr-parser.js';
+test('one unreadable pass does not erase the displayed draft or unlock session',()=>{
+ const a=read(),b=read('unreadable');
+ const checked=reconcilePhotoReadings([a,b]);
+ const draft=preserveUnverifiedDraft([a,b],checked);
+ assert.equal(checked.rows.length,0);assert.equal(draft.ok,false);
+ assert.deepEqual(draft.rows,a.rows);
+ assert.equal(draft.declaredTotal,null);
+});
