@@ -1,7 +1,7 @@
-import {parseAuthorization,validateReview,SAMPLE,reconcilePhotoReadings,matchesReviewedCodes} from './ocr-parser.js?v=125';
-import {readAuthorizationLayout} from './authorization-layout.js?v=125';
-import {readTemplate,fixtureCanvas,deskewCanvas,lightingCanvas,validPageQuad,rectifyPage} from './document-engine.js?v=125';
-import {scanWithLocalAgent} from './vision-review.js?v=125';
+import {parseAuthorization,validateReview,SAMPLE,reconcilePhotoReadings,matchesReviewedCodes} from './ocr-parser.js?v=vision-agent-2';
+import {readAuthorizationLayout} from './authorization-layout.js?v=vision-agent-2';
+import {readTemplate,fixtureCanvas,deskewCanvas,lightingCanvas,validPageQuad,rectifyPage} from './document-engine.js?v=vision-agent-2';
+import {scanWithLocalAgent} from './vision-review.js?v=vision-agent-2';
 const localAgent=location.origin==='http://127.0.0.1:8765'&&Boolean(document.querySelector('meta[name="shield-vision-local"][content="1"]'));
 const base=new URL('./vendor/ocr/',import.meta.url);
 let loading;

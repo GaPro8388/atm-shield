@@ -1,4 +1,4 @@
-import {parseAuthorization,reconcilePhotoReadings,validateReview} from './ocr-parser.js?v=125';
+import {parseAuthorization,reconcilePhotoReadings,validateReview} from './ocr-parser.js?v=vision-agent-2';
 
 // The optional language model is advisory only: it cannot add or replace rows.
 export function evaluateVisionScan(payload){

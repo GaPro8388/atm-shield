@@ -99,7 +99,7 @@ class VisionAgent:
         if self._recognizer is None:
             # Import lazily. First-time model provisioning may require internet.
             from paddleocr import PaddleOCR
-            self._recognizer=PaddleOCR(lang='vi',device='cpu',
+            self._recognizer=PaddleOCR(lang='vi',device='cpu',enable_mkldnn=False,
                 use_doc_orientation_classify=True,use_doc_unwarping=True,
                 use_textline_orientation=True)
         return self._recognizer.predict(image)

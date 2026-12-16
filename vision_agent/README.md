@@ -30,3 +30,6 @@ PaddleOCR đọc tiếng Việt trên ảnh màu và ảnh tăng tương phản 
 - Không phát hành bản này lên main trước khi có bằng chứng inference thật và duyệt kiến trúc.
 
 Tài liệu: https://www.paddleocr.ai/main/en/version3.x/pipeline_usage/OCR.html ; https://ollama.com/library/qwen2.5vl ; https://ollama.com/blog/structured-outputs .
+
+### Sửa lỗi nghiệm thu CPU
+Tắt oneDNN (`enable_mkldnn=False`) để tránh lỗi PIR ArrayAttribute trên PaddlePaddle 3.3.1. Cố định phiên bản phụ thuộc chính; cần chạy inference thật để xác nhận. Tham khảo https://github.com/PaddlePaddle/Paddle/issues/77340 .
