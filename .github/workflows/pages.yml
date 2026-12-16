@@ -26,6 +26,7 @@ jobs:
           npm run prepare:ocr
           npm test
           for file in app.js core.js data.js db.js sw.js ocr-parser.js ocr-ui.js document-engine.js prepare-ocr.mjs field-app.js field-model.js field-store.js; do node --check "$file"; done
+          python -m unittest vision_agent.test_agent
       - name: Test OCR in Chromium
         run: |
           python -m pip install playwright
@@ -63,7 +64,7 @@ jobs:
         run: |
           mkdir public
           cp index.html styles.css app.js core.js data.js db.js sw.js icon.svg manifest.webmanifest .nojekyll public/
-          cp ocr-parser.js ocr-ui.js authorization-layout.js document-engine.js ocr.css public/
+          cp ocr-parser.js ocr-ui.js authorization-layout.js document-engine.js vision-review.js ocr.css public/
           cp field.html field.css field-app.js field-model.js field-store.js public/
           cp -r icons vendor public/
       - uses: actions/upload-pages-artifact@v3

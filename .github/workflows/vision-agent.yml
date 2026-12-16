@@ -1,0 +1,44 @@
+name: Vision Agent local inference
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'vision_agent/**'
+      - 'vision-review.js'
+      - '.github/workflows/vision-agent.yml'
+  push:
+    branches: [feature/vision-agent-local]
+permissions:
+  contents: read
+jobs:
+  local-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test validation and orchestration (mocked recognizer)
+        run: |
+          python -m unittest vision_agent.test_agent
+          node --test tests/vision-agent.test.mjs
+      - name: Install local inference dependencies
+        run: python -m pip install -r vision_agent/requirements.txt
+      - name: Real model inference on synthetic document only
+        env:
+          PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: 'True'
+        run: python -m vision_agent.inference_check
+      - name: Install browser for local acceptance
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          npm install --ignore-scripts --no-audit --no-fund
+          npm run prepare:ocr
+      - name: End-to-end real Vision Agent into V2 session
+        env:
+          PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: 'True'
+        run: python -m vision_agent.browser_check
