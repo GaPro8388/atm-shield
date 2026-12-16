@@ -129,3 +129,17 @@ export function reconcilePhotoReadings(readings) {
 export function matchesReviewedCodes(rows,entered){
  return Array.isArray(rows)&&rows.length>0&&Array.isArray(entered)&&rows.length===entered.length&&rows.every((row,i)=>typeof entered[i]==='string'&&/^\d{1,12}$/.test(entered[i])&&entered[i]===String(row.code).replace(/^DEMO-/,''));
 }
+
+
+// Presentation of uncertain data is separate from the authorization gate.
+// Preserve one intact OCR pass; never union incompatible lists. The human
+// editor must obtain both printed totals again and independently enter codes.
+export function preserveUnverifiedDraft(readings,checked){
+ if(checked.ok)return checked;
+ const usable=readings.filter(r=>r&&Array.isArray(r.rows)&&r.rows.length);
+ if(!usable.length)return checked;
+ const best=[...usable].sort((a,b)=>b.rows.length-a.rows.length||a.warnings.length-b.warnings.length)[0];
+ return {...best,ok:false,declaredCount:checked.declaredCount,declaredTotal:checked.declaredTotal,
+ warnings:[...new Set([...best.warnings,...checked.warnings,'Bảng dưới đây chỉ là kết quả đọc tạm từ một lượt OCR. Chưa xác minh; không được dùng làm nguồn A.'])],
+ notices:[...(checked.notices||[]),'Có dữ liệu đọc được nhưng chưa thống nhất; không xóa danh sách nháp.']};
+}

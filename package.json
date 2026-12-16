@@ -6,12 +6,18 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "prepare:ocr": "node prepare-ocr.mjs",
-    "preview:field": "node tools/serve-field.mjs"
+    "preview:field": "node tools/serve-field.mjs",
+    "prepare:vision": "vite build --config vision-web.vite.config.mjs && node prepare-vision.mjs"
   },
   "dependencies": {
     "tesseract.js": "6.0.1",
     "tesseract.js-core": "6.0.0",
     "@tesseract.js-data/eng": "1.0.0",
-    "@tesseract.js-data/vie": "1.0.0"
+    "@tesseract.js-data/vie": "1.0.0",
+    "@paddleocr/paddleocr-js": "0.4.2",
+    "onnxruntime-web": "1.26.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.1"
   }
 }
