@@ -58,9 +58,9 @@ export async function scanBrowserVision(input,onProgress=()=>{}){
    const native = document.createElement('canvas');
    native.width=canvas.width*2;native.height=canvas.height*2;
    native.getContext('2d').drawImage(canvas,0,0,native.width,native.height);
-   const [detail]=await engine.predict(native,{textDetLimitType:'max',textDetLimitSideLen:3200,textDetMaxSideLimit:4800,textRecScoreThresh:0.5});
+   const [detail]=await engine.predict(native,{textDetLimitType:'max',textDetLimitSideLen:3200,textDetMaxSideLimit:4800,textDetUnclipRatio:1.2,textDetThresh:0.4,textRecScoreThresh:0.5});
    texts.push(reflowVisionItems(detail.items));
-   metrics.push({detected:page.metrics?.detectedBoxes,recognized:detail.items?.length,joined: texts.at(-1).length});
+   metrics.push({detected:detail.metrics?.detectedBoxes,recognized:detail.items?.length,joined: texts.at(-1).length});
   }
   return {...evaluateBrowserVision(texts),rawText:texts[0],visionMetrics:metrics};
  }finally{try{if(engine)await engine.dispose();}finally{running=false;}}
