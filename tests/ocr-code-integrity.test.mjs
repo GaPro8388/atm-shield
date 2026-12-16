@@ -90,3 +90,8 @@ test('independent printed total resolves missing footer only with repeated compa
  assert.equal(resolveMissingFooter([a,a],271000000),null);
  assert.equal(resolveMissingFooter([a,a,read(SAMPLE.replace('270.000.000','271.000.000'))],270000000),null);
 });
+
+test('footer recovery does not waive group validation',()=>{
+ const a=read(SAMPLE.replace(/Tổng tiền đi[^\n]*/, '').replace('182.000.000','183.000.000'));
+ assert.equal(resolveMissingFooter([a,a],270000000),null);
+});

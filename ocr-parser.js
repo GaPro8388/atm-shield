@@ -208,6 +208,9 @@ export function resolveMissingFooter(readings,total){
  const draft=repeatedReview(readings);
  if(!draft||!Number.isSafeInteger(total)||total<=0)return null;
  if(readings.some(r=>r?.declaredTotal!=null&&r.declaredTotal!==total))return null;
+ // Recover only missing grand totals, never a group validation failure.
+ const matching=readings.filter(r=>r?.rows?.length===draft.rows.length&&r.declaredCount===draft.declaredCount&&r.rows.every((x,i)=>x.code===draft.rows[i].code&&x.amount===draft.rows[i].amount)&&Array.isArray(r.warnings)&&r.warnings.every(w=>w==='Tổng tiền không khớp hoặc chưa đọc được.'));
+ if(matching.length<2)return null;
  const verified=validateReview(draft.rows,draft.declaredCount,total,draft.demo);
  if(!verified.ok)return null;
  return {...verified,notices:['Danh sách trùng nhau ở nhiều lượt; tổng tiền được đọc độc lập từ vùng cuối giấy. Vẫn phải soát từng mã và số tiền từ giấy gốc.']};
