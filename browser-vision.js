@@ -27,6 +27,9 @@ export function normalizeVisionLabels(text){
   .replace(/\bThành\s+tin(?=\s*[:=])/giu,'Thành tiền')
   .replace(/^(\s*)Tip\s+qu\b/iu,'$1Tiếp quỹ')
   .replace(/^(\s*)Tng\s+tin(?=\s*[:=])/iu,'$1Tổng tiền')
+  .replace(/^(\s*Loại máy\s+\d+(?:[.,]\d+)?)\s+triu\s+đông(?=\s*:)/iu,'$1 triệu đồng')
+  .replace(/^\s*Tng các loi máy ATM cn tip qu là(?=\s*:)/iu,'Tổng số máy')
+  .replace(/^\s*Tng tin đi tip qu các máy ATM là(?=\s*:)/iu,'Tổng tiền')
  ).join('\n');
 }
 export function evaluateBrowserVision(texts){
