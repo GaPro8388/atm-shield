@@ -149,3 +149,12 @@
 /* The manual authorization list is a secondary fallback inside the scan flow. */
 .field-manual-fields{border:0;padding:0;margin:0;min-width:0}
 .field-app .ocr-box .actions .button{flex:1 1 140px}
+
+/* Keep the KSV subtitle within the role button on narrow screens. */
+.field-app [data-field-role="ksv"] { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; }
+.field-app .ksv-subtitle { font-size:10px; font-weight:500; line-height:1.25; white-space:nowrap; color:inherit; }
+@media(max-width:480px) {
+  .field-app .role-bar { flex-direction:column; align-items:stretch; gap:5px; }
+  .field-app .role-bar .segments button { flex:1 1 auto; min-width:0; padding-inline:7px; }
+  .field-app .role-bar .ksv-subtitle { font-size:9px; }
+}
