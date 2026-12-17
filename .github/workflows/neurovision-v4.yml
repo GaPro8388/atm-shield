@@ -22,11 +22,11 @@ jobs:
           python -m pip install numpy==1.26.4 pillow==11.1.0 onnx==1.17.0 onnxruntime==1.20.1
       - run: |
           mkdir -p experiment
-          python research/neurovision/train.py --steps 300 --output experiment/neurovision.onnx
+          python research/neurovision/train.py --warmup 600 --steps 1200 --output experiment/neurovision.onnx
       - name: Check exported model on independent synthetic sequences
         run: |
           PYTHONPATH=research/neurovision python - <<'PY'
-          import random
+          import random, json
           from pathlib import Path
           import torch
           import onnx
@@ -38,14 +38,35 @@ jobs:
           fonts = sorted(str(p) for p in Path('/usr/share/fonts/truetype/dejavu').glob('*.ttf') if 'Sans' in p.name)
           rng = random.Random(90731)
           exact = 0
+          buckets = {}
+          repeated_total = repeated_correct = zero_total = zero_correct = 0
           for _ in range(128):
               x, expected = sample(rng, fonts)
               logits = session.run(['log_probs'], {'image': x[None].numpy()})[0]
               actual = decode(torch.from_numpy(logits))[0]
-              exact += actual == expected
+              correct = actual == expected
+              exact += correct
+              bucket = buckets.setdefault(str(len(expected)), {'total':0,'exact':0})
+              bucket['total'] += 1
+              bucket['exact'] += int(correct)
+              if any(a==b for a,b in zip(expected,expected[1:])):
+                  repeated_total += 1
+                  repeated_correct += int(correct)
+              if expected.startswith('0'):
+                  zero_total += 1
+                  zero_correct += int(correct)
           print(f'ONNX CPU independent exact: {exact}/128')
+          with open('experiment/metrics.json','w') as f:
+              json.dump({'exact':exact,'total':128,'length_buckets':buckets,'repeat_exact':repeated_correct,'repeat_total':repeated_total,'leading_zero_exact':zero_correct,'leading_zero_total':zero_total,'synthetic_only':True}, f, indent=2)
           assert exact == 128, 'Experimental model not ready; exact sequence gate failed'
           PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neurovision-diagnostics
+          path: experiment/metrics.json
+          if-no-files-found: warn
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         if: success()
         with:
