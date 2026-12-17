@@ -47,7 +47,8 @@ class Reader(nn.Module):
         super().__init__()
         self.features = nn.Sequential(nn.Conv2d(1, 16, 3, padding=1), nn.ReLU(),
             nn.MaxPool2d(2), nn.Conv2d(16, 32, 3, padding=1), nn.ReLU(),
-            nn.MaxPool2d(2), nn.Conv2d(32, 64, 3, padding=1), nn.ReLU())
+            nn.MaxPool2d(2), nn.Conv2d(32, 64, 3, padding=1), nn.ReLU(),
+            nn.Conv2d(64, 64, 3, padding=1), nn.ReLU())
         # Local horizontal context; preserve all 64 CTC frames.
         self.context = nn.Conv1d(64 * 8, 64 * 8, 3, padding=1, groups=64 * 8)
         nn.init.zeros_(self.context.weight)
