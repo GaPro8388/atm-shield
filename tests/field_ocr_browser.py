@@ -135,6 +135,38 @@ try:
         page.wait_for_selector('.field-home-cards')
         assert page.evaluate(READ_RECORD, 'v2-field')['workspace'] == workspace
         assert page.evaluate(READ_RECORD, 'main') == legacy
+        # Reset is explicit, V2-only, persisted, and permits the same scope again.
+        saved_before = page.evaluate(READ_RECORD, 'v2-field')
+        page.locator('#field-reset-test').click()
+        assert page.locator('#field-reset-confirm').is_disabled()
+        page.get_by_role('button',name='Hủy',exact=True).click()
+        assert page.evaluate(READ_RECORD, 'v2-field') == saved_before
+        page.locator('#field-reset-test').click()
+        page.locator('#field-reset-ack').check()
+        page.locator('#field-reset-confirm').click()
+        page.wait_for_function('!document.querySelector("#field-dialog").open')
+        empty = page.evaluate(READ_RECORD,'v2-field')
+        assert empty['revision'] > saved_before['revision']
+        assert empty['workspace']['sessions'] == [] and empty['workspace']['events'] == []
+        assert empty['workspace']['activeSessionId'] is None
+        assert empty['workspace']['theme'] == saved_before['workspace']['theme']
+        assert page.evaluate(READ_RECORD,'main') == legacy
+        page.reload()
+        page.wait_for_selector('.field-home-cards')
+        assert page.locator('#field-reset-test').is_disabled()
+        assert page.evaluate(READ_RECORD,'v2-field') == empty
+        start_scan()
+        page.locator('#ocr-demo').click()
+        page.locator('#ocr-agree').check()
+        page.locator('#ocr-import').click()
+        page.wait_for_function('!document.querySelector("#field-dialog").open')
+        repeated = page.evaluate(READ_RECORD,'v2-field')['workspace']
+        assert len(repeated['sessions']) == 1
+        assert repeated['sessions'][0]['groupId'] == 'G4'
+        assert repeated['sessions'][0]['day'] == '2026-12-14'
+        assert repeated['sessions'][0]['shift'] == 'pm'
+        assert page.evaluate(READ_RECORD,'main') == legacy
+        print('PASS V2 reset: cancel, confirm, persist, repeat same scope, preserve V1')
         assert not errors, errors
         assert not external, external
         assert not writes, writes

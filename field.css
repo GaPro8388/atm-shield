@@ -162,3 +162,11 @@
 .field-b1-project-label { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 14px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--muted); font-size:11px; }
 .field-b1-project-label span { font-size:10px; font-weight:800; letter-spacing:.7px; }
 .field-b1-project-label strong { color:var(--green); font-size:12px; }
+
+/* Test-only destructive action, visually separate from daily workflow. */
+.field-test-reset { margin-top:16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+.field-test-reset h2 { font-size:15px; margin:0; }
+.field-test-reset .note { margin:4px 0 0; }
+.field-test-ack { display:flex; align-items:flex-start; gap:10px; margin:16px 0; font-size:14px; line-height:1.5; }
+.field-test-ack input { flex:none; margin-top:4px; width:18px; height:18px; }
+@media(max-width:480px) { .field-test-reset .button { width:100%; } }
