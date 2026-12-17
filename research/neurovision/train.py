@@ -28,7 +28,7 @@ def sample(rng, fonts, max_digits=12, aligned=False):
         for i,c in enumerate(text):
             left = start_x + font.getlength(text[:i])
             right = start_x + font.getlength(text[:i+1])
-            center = min(WIDTH//4-1, max(previous+2, int((left+right)/8)))
+            center = max(previous+2, int((left+right)/8))
             if center >= WIDTH//4:
                 raise RuntimeError("Synthetic glyph outside training canvas")
             labels[center] = ALPHABET.index(c)+1
