@@ -138,7 +138,8 @@ def main():
         extra_fonts = sorted(str(p) for p in Path("/usr/share/fonts/truetype/liberation").glob("*.ttf"))
     if not extra_fonts:
         raise RuntimeError("Liberation training fonts required for this experiment")
-    train_fonts = fonts + extra_fonts
+    # Preserve the legacy font distribution while testing a small auxiliary font mixture.
+    train_fonts = fonts * 4 + extra_fonts
     print(f"Training fonts: {len(train_fonts)}; legacy evaluation fonts: {len(fonts)}", flush=True)
     train, test = random.Random(42), random.Random(20261217)
     model = Reader()
