@@ -10,8 +10,8 @@ from torch import nn
 ALPHABET = "0123456789.,"
 WIDTH, HEIGHT = 256, 32
 
-def sample(rng, fonts):
-    text = "".join(rng.choice(ALPHABET[:10]) for _ in range(rng.randint(3, 12)))
+def sample(rng, fonts, max_digits=12):
+    text = "".join(rng.choice(ALPHABET[:10]) for _ in range(rng.randint(3, max_digits)))
     if rng.random() < .3 and len(text) > 3:
         text = text[:-3] + rng.choice(".,") + text[-3:]
     image = Image.new("L", (WIDTH, HEIGHT), rng.randint(200, 255))
@@ -28,6 +28,9 @@ class Reader(nn.Module):
             nn.MaxPool2d(2), nn.Conv2d(16, 32, 3, padding=1), nn.ReLU(),
             nn.MaxPool2d(2), nn.Conv2d(32, 64, 3, padding=1), nn.ReLU())
         self.head = nn.Linear(64 * 8, len(ALPHABET) + 1)
+        # Start with a lower blank prior to resist early all-blank collapse.
+        with torch.no_grad():
+            self.head.bias[0] = -2.0
     def forward(self, x):
         x = self.features(x).permute(0, 3, 1, 2).flatten(2)
         return self.head(x).log_softmax(-1).transpose(0, 1)
@@ -59,7 +62,8 @@ def main():
     opt = torch.optim.Adam(model.parameters(), lr=.001)
     loss_fn = nn.CTCLoss(blank=0)
     for step in range(args.steps):
-        pairs = [sample(train, fonts) for _ in range(32)]
+        max_digits = 5 if step < args.steps // 4 else 12
+        pairs = [sample(train, fonts, max_digits) for _ in range(32)]
         x = torch.stack([a for a,b in pairs])
         targets = torch.tensor([ALPHABET.index(c)+1 for a,b in pairs for c in b])
         lengths = torch.tensor([len(b) for a,b in pairs])
@@ -69,7 +73,8 @@ def main():
         loss.backward()
         opt.step()
         if step % 50 == 0:
-            print(step, float(loss.detach()), flush=True)
+            blank_rate = (logits.argmax(-1) == 0).float().mean().item()
+            print(step, float(loss.detach()), f"blank_rate={blank_rate:.3f}", flush=True)
     model.eval()
     pairs = [sample(test, fonts) for _ in range(128)]
     with torch.no_grad():
