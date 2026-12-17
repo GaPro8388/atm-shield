@@ -10,10 +10,21 @@ from torch import nn
 ALPHABET = "0123456789.,"
 WIDTH, HEIGHT = 256, 32
 
-def sample(rng, fonts, max_digits=12):
+def sample(rng, fonts, max_digits=12, aligned=False):
     text = "".join(rng.choice(ALPHABET[:10]) for _ in range(rng.randint(3, max_digits)))
     if rng.random() < .3 and len(text) > 3:
         text = text[:-3] + rng.choice(".,") + text[-3:]
+    if aligned:
+        # Synthetic-only supervised warmup: one glyph per 16px cell.
+        image = Image.new("L", (WIDTH, HEIGHT), 255)
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.truetype(rng.choice(fonts), 19)
+        labels = torch.zeros(WIDTH // 4, dtype=torch.long)
+        for i, c in enumerate(text):
+            x = 16 * i + 4
+            draw.text((x, 2), c, font=font, fill=0)
+            labels[4*i+1:4*i+3] = ALPHABET.index(c)+1
+        return torch.from_numpy(np.asarray(image, dtype=np.float32).copy()[None] / 255), labels
     image = Image.new("L", (WIDTH, HEIGHT), rng.randint(200, 255))
     font = ImageFont.truetype(rng.choice(fonts), rng.randint(17, 25))
     ImageDraw.Draw(image).text((rng.randint(2, 8), 0), text, font=font, fill=rng.randint(0, 60))
@@ -61,6 +72,19 @@ def main():
     model = Reader()
     opt = torch.optim.Adam(model.parameters(), lr=.001)
     loss_fn = nn.CTCLoss(blank=0)
+    # Direct glyph supervision prevents the CTC blank-only attractor.
+    # The independent evaluation generator remains unchanged.
+    for step in range(300):
+        pairs = [sample(train, fonts, aligned=True) for _ in range(32)]
+        x = torch.stack([a for a,b in pairs])
+        y = torch.stack([b for a,b in pairs]).transpose(0, 1)
+        logits = model(x)
+        loss = nn.functional.nll_loss(logits.flatten(0,1), y.reshape(-1))
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+        if step % 100 == 0:
+            print(f"aligned warmup {step}: {loss.item():.4f}", flush=True)
     for step in range(args.steps):
         max_digits = 5 if step < args.steps // 4 else 12
         pairs = [sample(train, fonts, max_digits) for _ in range(32)]
