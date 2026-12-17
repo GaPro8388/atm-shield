@@ -1,0 +1,54 @@
+name: NeuroVision V4 CPU experiment
+on:
+  push:
+    branches: [research/neurovision-v4]
+    paths: ['research/neurovision/**', '.github/workflows/neurovision-v4.yml']
+permissions:
+  contents: read
+concurrency:
+  group: neurovision-v4
+  cancel-in-progress: true
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy==1.26.4 pillow==11.1.0 onnx==1.17.0 onnxruntime==1.20.1
+      - run: |
+          mkdir -p experiment
+          python research/neurovision/train.py --steps 300 --output experiment/neurovision.onnx
+      - name: Check exported model on independent synthetic sequences
+        run: |
+          PYTHONPATH=research/neurovision python - <<'PY'
+          import random
+          from pathlib import Path
+          import torch
+          import onnx
+          import onnxruntime as ort
+          from train import sample, decode
+          model = 'experiment/neurovision.onnx'
+          onnx.checker.check_model(onnx.load(model))
+          session = ort.InferenceSession(model, providers=['CPUExecutionProvider'])
+          fonts = sorted(str(p) for p in Path('/usr/share/fonts/truetype/dejavu').glob('*.ttf') if 'Sans' in p.name)
+          rng = random.Random(90731)
+          exact = 0
+          for _ in range(128):
+              x, expected = sample(rng, fonts)
+              logits = session.run(['log_probs'], {'image': x[None].numpy()})[0]
+              actual = decode(torch.from_numpy(logits))[0]
+              exact += actual == expected
+          print(f'ONNX CPU independent exact: {exact}/128')
+          assert exact == 128, 'Experimental model not ready; exact sequence gate failed'
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: neurovision-experimental-onnx
+          path: experiment/neurovision.onnx
+          retention-days: 3
