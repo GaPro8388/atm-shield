@@ -48,12 +48,17 @@ class Reader(nn.Module):
         self.features = nn.Sequential(nn.Conv2d(1, 16, 3, padding=1), nn.ReLU(),
             nn.MaxPool2d(2), nn.Conv2d(16, 32, 3, padding=1), nn.ReLU(),
             nn.MaxPool2d(2), nn.Conv2d(32, 64, 3, padding=1), nn.ReLU())
+        # Local horizontal context; preserve all 64 CTC frames.
+        self.context = nn.Conv1d(64 * 8, 64 * 8, 3, padding=1, groups=64 * 8)
+        nn.init.zeros_(self.context.weight)
+        nn.init.zeros_(self.context.bias)
         self.head = nn.Linear(64 * 8, len(ALPHABET) + 1)
         # Start with a lower blank prior to resist early all-blank collapse.
         with torch.no_grad():
             self.head.bias[0] = -2.0
     def forward(self, x):
         x = self.features(x).permute(0, 3, 1, 2).flatten(2)
+        x = x + self.context(x.transpose(1, 2)).transpose(1, 2)
         return self.head(x).log_softmax(-1).transpose(0, 1)
 
 def decode(logits):
