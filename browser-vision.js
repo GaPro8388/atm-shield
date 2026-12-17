@@ -1,5 +1,6 @@
-import {parseAuthorization,reconcilePhotoReadings} from './ocr-parser.js?v=vision-web-2';
-import {lightingCanvas} from './document-engine.js?v=vision-web-2';
+import {readInkStrip} from './code-strip.js?v=strip-2';
+import {parseAuthorization,reconcilePhotoReadings} from './ocr-parser.js?v=vision-web-4';
+import {lightingCanvas} from './document-engine.js?v=vision-web-4';
 
 export function visionRows(items){
  const tokens=(items||[]).flatMap(item=>{
@@ -102,12 +103,14 @@ async function readDocumentRows(canvas,items,recognize){
   const original=row.items.map(t=>t.text).join(' ');
   const normalized=fold(normalizeVisionLabels(original));
   const anchor=atmLabel.exec(normalized);
-  if(!anchor||!normalized.slice(anchor[0].length).trim()){
+  if(!anchor){
    lines.push(original);continue;
   }
   let codeList=null;
   if(recognize){
-   const field=cropLine(canvas,row,true);
+   const label=row.items.find(t=>{const v=fold(normalizeVisionLabels(t.text));const m=atmLabel.exec(v);return m&&v.slice(m[0].length).trim()==='';});
+   if(label)codeList=await readInkStrip(canvas,{x:label.right+1,y:label.top-label.h*.35,width:canvas.width-label.right-1,height:label.h*1.85},recognize);
+   const field=codeList?null:cropLine(canvas,row,true);
    if(field){
     const answer=await recognize(field,'7',{tessedit_char_whitelist:'0123456789 ,;',preserve_interword_spaces:'1'});
     codeList=readCodeLine(answer.text,{numericOnly:true});
@@ -121,7 +124,7 @@ async function readDocumentRows(canvas,items,recognize){
    }
   }
   if(codeList){lines.push('Tiếp quỹ các máy ATM: '+codeList.join(' '));}
-  else {lines.push(original);issues.push('Có vùng mã ATM chưa đọc được độc lập.');}
+  else {lines.push(original);if(normalized.slice(anchor[0].length).trim())issues.push('Có vùng mã ATM chưa đọc được độc lập.');}
  }
  return {text:lines.join('\n'),issues};
 }
@@ -139,7 +142,8 @@ export async function scanBrowserVision(input,onProgress=()=>{},recognize=null){
    // A second detection at native resolution can separate adjacent printed codes.
    // Never split a recognized digit string by assumed code length.
    const native = document.createElement('canvas');
-   native.width=canvas.width*2;native.height=canvas.height*2;
+   const scale=Math.min(2,4000/Math.max(canvas.width,canvas.height),Math.sqrt(8e6/(canvas.width*canvas.height)));
+   native.width=Math.round(canvas.width*scale);native.height=Math.round(canvas.height*scale);
    native.getContext('2d').drawImage(canvas,0,0,native.width,native.height);
    const [detail]=await engine.predict(native,{textDetLimitType:'max',textDetLimitSideLen:3200,textDetMaxSideLimit:4800,textDetUnclipRatio:1.2,textDetThresh:0.4,textRecScoreThresh:0.5});
    const read=await readDocumentRows(native,detail.items,recognize);
