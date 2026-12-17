@@ -40,12 +40,17 @@ jobs:
           exact = 0
           buckets = {}
           repeated_total = repeated_correct = zero_total = zero_correct = 0
-          for _ in range(128):
+          failures = []
+          for index in range(128):
               x, expected = sample(rng, fonts)
               logits = session.run(['log_probs'], {'image': x[None].numpy()})[0]
               actual = decode(torch.from_numpy(logits))[0]
               correct = actual == expected
               exact += correct
+              if not correct:
+                  failure = {'index': index, 'expected': expected, 'actual': actual}
+                  failures.append(failure)
+                  print('Synthetic mismatch:', json.dumps(failure), flush=True)
               bucket = buckets.setdefault(str(len(expected)), {'total':0,'exact':0})
               bucket['total'] += 1
               bucket['exact'] += int(correct)
@@ -57,7 +62,7 @@ jobs:
                   zero_correct += int(correct)
           print(f'ONNX CPU independent exact: {exact}/128')
           with open('experiment/metrics.json','w') as f:
-              json.dump({'exact':exact,'total':128,'length_buckets':buckets,'repeat_exact':repeated_correct,'repeat_total':repeated_total,'leading_zero_exact':zero_correct,'leading_zero_total':zero_total,'synthetic_only':True}, f, indent=2)
+              json.dump({'exact':exact,'total':128,'length_buckets':buckets,'repeat_exact':repeated_correct,'repeat_total':repeated_total,'leading_zero_exact':zero_correct,'leading_zero_total':zero_total,'synthetic_only':True,'failures':failures}, f, indent=2)
           assert exact == 128, 'Experimental model not ready; exact sequence gate failed'
           PY
       - uses: actions/upload-artifact@v4
