@@ -132,6 +132,14 @@ def main():
     fonts = sorted(str(p) for p in Path("/usr/share/fonts/truetype/dejavu").glob("*.ttf") if "Sans" in p.name)
     if not fonts:
         raise RuntimeError("DejaVu fonts required")
+    # Experiment: diversify training fonts only; preserve both evaluation generators.
+    extra_fonts = sorted(str(p) for p in Path("/usr/share/fonts/truetype/liberation2").glob("*.ttf"))
+    if not extra_fonts:
+        extra_fonts = sorted(str(p) for p in Path("/usr/share/fonts/truetype/liberation").glob("*.ttf"))
+    if not extra_fonts:
+        raise RuntimeError("Liberation training fonts required for this experiment")
+    train_fonts = fonts + extra_fonts
+    print(f"Training fonts: {len(train_fonts)}; legacy evaluation fonts: {len(fonts)}", flush=True)
     train, test = random.Random(42), random.Random(20261217)
     model = Reader()
     opt = torch.optim.Adam(model.parameters(), lr=.001)
@@ -139,7 +147,7 @@ def main():
     # Direct glyph supervision prevents the CTC blank-only attractor.
     # The independent evaluation generator remains unchanged.
     for step in range(args.warmup):
-        pairs = [sample(train, fonts, aligned=True) for _ in range(32)]
+        pairs = [sample(train, train_fonts, aligned=True) for _ in range(32)]
         x = torch.stack([a for a,b in pairs])
         y = torch.stack([b for a,b in pairs]).transpose(0, 1)
         logits = model(x)
@@ -153,7 +161,7 @@ def main():
             print(f"aligned warmup {step}: {loss.item():.4f}", flush=True)
     for step in range(args.steps):
         max_digits = 5 if step < args.steps // 5 else 8 if step < args.steps // 3 else 12
-        pairs = [sample(train, fonts, max_digits) for _ in range(32)]
+        pairs = [sample(train, train_fonts, max_digits) for _ in range(32)]
         x = torch.stack([a for a,b in pairs])
         targets = torch.tensor([ALPHABET.index(c)+1 for a,b in pairs for c in b])
         lengths = torch.tensor([len(b) for a,b in pairs])
