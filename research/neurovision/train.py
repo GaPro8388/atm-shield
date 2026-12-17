@@ -61,7 +61,7 @@ class Reader(nn.Module):
         x = x + self.context(x.transpose(1, 2)).transpose(1, 2)
         return self.head(x).log_softmax(-1).transpose(0, 1)
 
-def decode(logits):
+def decode_greedy(logits):
     result = []
     for row in logits.argmax(-1).transpose(0, 1).tolist():
         prev = 0
@@ -73,12 +73,60 @@ def decode(logits):
         result.append(out)
     return result
 
+
+def prefix_beam(frames, width=16):
+    """CTC prefix mass in log space, without dictionary or amount constraints."""
+    neg = float("-inf")
+    beams = {(): (0.0, neg)}
+    for frame in frames:
+        candidates = {}
+        def add(prefix, index, value):
+            old = candidates.setdefault(prefix, [neg, neg])
+            old[index] = float(np.logaddexp(old[index], value))
+        for prefix, (blank, nonblank) in beams.items():
+            total = float(np.logaddexp(blank, nonblank))
+            add(prefix, 0, total + frame[0])
+            for label in range(1, len(frame)):
+                if prefix and prefix[-1] == label:
+                    add(prefix, 1, nonblank + frame[label])
+                    add(prefix + (label,), 1, blank + frame[label])
+                else:
+                    add(prefix + (label,), 1, total + frame[label])
+        beams = dict(sorted(candidates.items(),
+                            key=lambda item: -np.logaddexp(*item[1]))[:width])
+    return max(beams, key=lambda p: np.logaddexp(*beams[p]))
+
+def decode(logits):
+    frames = logits.detach().cpu().numpy().transpose(1, 0, 2)
+    return ["".join(ALPHABET[n-1] for n in prefix_beam(row)) for row in frames]
+
+def check_decoder():
+    # Exhaustive alignment oracle on a tiny alphabet, independent of beam logic.
+    from itertools import product
+    for probs in (
+        [[.6,.4,0],[.6,.4,0]],
+        [[.01,.98,.01],[.98,.01,.01],[.01,.98,.01]],
+        [[.01,.98,.01],[.01,.98,.01],[.01,.01,.98]],
+    ):
+        probs = np.asarray(probs)
+        masses = {}
+        for path in product(range(3), repeat=len(probs)):
+            prefix = tuple(n for i,n in enumerate(path)
+                           if n and (i == 0 or n != path[i-1]))
+            masses[prefix] = masses.get(prefix, 0) + np.prod(
+                [probs[i,n] for i,n in enumerate(path)])
+        with np.errstate(divide="ignore"):
+            actual = prefix_beam(np.log(probs), width=64)
+        assert actual == max(masses, key=masses.get), (actual, masses)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--steps", type=int, default=1200)
     p.add_argument("--warmup", type=int, default=600)
     p.add_argument("--output", default="neurovision.onnx")
     args = p.parse_args()
+    check_decoder()
     torch.manual_seed(42)
     torch.set_num_threads(2)
     fonts = sorted(str(p) for p in Path("/usr/share/fonts/truetype/dejavu").glob("*.ttf") if "Sans" in p.name)
@@ -125,7 +173,10 @@ def main():
     model.eval()
     pairs = [sample(test, fonts) for _ in range(128)]
     with torch.no_grad():
-        predicted = decode(model(torch.stack([a for a,b in pairs])))
+        held_logits = model(torch.stack([a for a,b in pairs]))
+        predicted = decode(held_logits)
+        greedy = decode_greedy(held_logits)
+    print(f'held-out greedy exact: {sum(a == b for a, (_,b) in zip(greedy,pairs))}/128', flush=True)
     exact = sum(a == b for a, (_,b) in zip(predicted,pairs))
     print(f"held-out synthetic sequence exact: {exact}/128", flush=True)
     torch.onnx.export(model, torch.zeros(1,1,HEIGHT,WIDTH), args.output,
