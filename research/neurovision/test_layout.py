@@ -2,7 +2,7 @@
 import unittest
 import cv2
 import numpy as np
-from layout import divider_candidates, rectify_roi
+from layout import divider_candidates, rectify_roi, crop_confirmed_fields
 
 class LayoutTest(unittest.TestCase):
     def test_uneven_six_groups_including_empty_rows(self):
@@ -73,6 +73,29 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(len(actual),len(ys))
         for candidate,y in zip(actual,ys):
             self.assertLess(abs(candidate['y']-y),5)
+
+    def test_confirmed_fields_preserve_pixels_and_blank(self):
+        rng = np.random.default_rng(90217)
+        body = rng.integers(0, 256, (120, 180), dtype=np.uint8)
+        body[60:90, 10:50] = 255
+        boxes = {"code": (0, 0, 40, 30), "amount": (40, 0, 100, 30),
+                 "blank": (10, 60, 50, 90), "total": (100, 90, 180, 120)}
+        crops = crop_confirmed_fields(body, boxes)
+        self.assertEqual(set(crops), set(boxes))
+        for name, (x0, y0, x1, y1) in boxes.items():
+            np.testing.assert_array_equal(crops[name], body[y0:y1, x0:x1])
+            self.assertFalse(np.shares_memory(crops[name], body))
+        self.assertTrue(np.all(crops["blank"] == 255))
+
+    def test_confirmed_fields_reject_invalid_boxes(self):
+        body = np.full((120, 180), 255, np.uint8)
+        for fields in ({}, {"a": (-1, 0, 10, 10)}, {"a": (0, 0, 181, 10)},
+                       {"a": (0, 0, 0, 10)}, {"a": (0., 0, 10, 10)},
+                       {"": (0, 0, 10, 10)},
+                       {"a": (0, 0, 10, 10), "b": (9, 9, 20, 20)}):
+            with self.subTest(fields=fields):
+                with self.assertRaises(ValueError):
+                    crop_confirmed_fields(body, fields)
 
 if __name__=='__main__':
     unittest.main()
