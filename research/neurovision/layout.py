@@ -41,3 +41,31 @@ def divider_candidates(gray):
          "slope": round(sum(s*l for _,s,l in a)/sum(l for _,_,l in a),5)}
         for a in merged
     ]
+
+
+def rectify_roi(gray, corners, max_side=1600):
+    """Rectify confirmed body corners (TL, TR, BR, BL); never infer fields."""
+    if not isinstance(gray, np.ndarray) or gray.ndim != 2 or gray.dtype != np.uint8:
+        raise ValueError("Expected grayscale uint8 image")
+    pts = np.asarray(corners, dtype=np.float32)
+    h, w = gray.shape
+    if pts.shape != (4, 2) or not np.isfinite(pts).all():
+        raise ValueError("Four finite corners required")
+    if np.any(pts < 0) or np.any(pts[:,0] >= w) or np.any(pts[:,1] >= h):
+        raise ValueError("Corners outside image")
+    edges = np.roll(pts, -1, axis=0) - pts
+    turns = edges[:,0]*np.roll(edges[:,1],-1)-edges[:,1]*np.roll(edges[:,0],-1)
+    if np.any(turns <= 0) or cv2.contourArea(pts) < 10000:
+        raise ValueError("Invalid or tiny convex ROI")
+    lengths = np.linalg.norm(edges, axis=1)
+    width, height = max(lengths[0], lengths[2]), max(lengths[1], lengths[3])
+    if not isinstance(max_side, int) or not 100 <= max_side <= 2048:
+        raise ValueError("Invalid output bound")
+    scale = min(1., max_side/max(width,height))
+    ow, oh = round(width*scale), round(height*scale)
+    if min(ow,oh) < 100:
+        raise ValueError("ROI too narrow")
+    dst = np.float32([[0,0],[ow-1,0],[ow-1,oh-1],[0,oh-1]])
+    matrix = cv2.getPerspectiveTransform(pts,dst)
+    return cv2.warpPerspective(gray,matrix,(ow,oh),flags=cv2.INTER_LINEAR,
+                               borderMode=cv2.BORDER_REPLICATE)
