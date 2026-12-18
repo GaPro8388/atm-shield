@@ -69,3 +69,35 @@ def rectify_roi(gray, corners, max_side=1600):
     matrix = cv2.getPerspectiveTransform(pts,dst)
     return cv2.warpPerspective(gray,matrix,(ow,oh),flags=cv2.INTER_LINEAR,
                                borderMode=cv2.BORDER_REPLICATE)
+
+
+def crop_confirmed_fields(gray, fields):
+    """Extract manually labeled numeric field ROIs, without guessing semantics.
+
+    fields maps unique labels to integer (left, top, right, bottom) boxes
+    in rectified body coordinates. Return original grayscale pixels, not
+    thresholded glyphs, so the frozen recognizer can use its own preprocessing.
+    Empty ink is not proof of an empty group; callers must verify that separately.
+    """
+    if not isinstance(gray, np.ndarray) or gray.ndim != 2 or gray.dtype != np.uint8:
+        raise ValueError("Expected grayscale uint8 body")
+    if not isinstance(fields, dict) or not fields:
+        raise ValueError("Confirmed field boxes required")
+    h, w = gray.shape
+    result = {}
+    boxes = []
+    for name, box in fields.items():
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("Field label required")
+        if not isinstance(box, (tuple, list)) or len(box) != 4:
+            raise ValueError("Expected four box coordinates")
+        if any(type(v) is not int for v in box):
+            raise ValueError("Expected integer coordinates")
+        x0, y0, x1, y1 = box
+        if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
+            raise ValueError("Field outside body or empty")
+        if any(x0 < b[2] and x1 > b[0] and y0 < b[3] and y1 > b[1] for b in boxes):
+            raise ValueError("Overlapping confirmed fields")
+        boxes.append(box)
+        result[name] = gray[y0:y1, x0:x1].copy()
+    return result
