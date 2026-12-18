@@ -54,5 +54,25 @@ class LayoutTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     rectify_roi(image,corners)
 
+    def test_low_light_gradient_and_variable_group_count(self):
+        # Independent geometry fixture; no operational values.
+        rng = np.random.default_rng(81273)
+        h,w=760,1100
+        ys=[55,180,345,510,680]
+        image=np.full((h,w),220,np.uint8)
+        for y in ys:
+            cv2.line(image,(45,y),(1055,y),125,2)
+        for i,y in enumerate(ys[:-1]):
+            cv2.putText(image,'Group',(65,y+30),cv2.FONT_HERSHEY_SIMPLEX,.65,90,1)
+            if i != 1:
+                cv2.putText(image,'0007  111',(70,y+65),cv2.FONT_HERSHEY_SIMPLEX,.65,90,1)
+        light=np.linspace(.43,.78,w)[None,:]
+        image=np.clip(image.astype(float)*light+rng.normal(0,1.2,(h,w)),0,255).astype(np.uint8)
+        image=cv2.GaussianBlur(image,(3,3),.65)
+        actual=divider_candidates(image)
+        self.assertEqual(len(actual),len(ys))
+        for candidate,y in zip(actual,ys):
+            self.assertLess(abs(candidate['y']-y),5)
+
 if __name__=='__main__':
     unittest.main()
