@@ -2,7 +2,7 @@
 import unittest
 import cv2
 import numpy as np
-from layout import divider_candidates
+from layout import divider_candidates, rectify_roi
 
 class LayoutTest(unittest.TestCase):
     def test_uneven_six_groups_including_empty_rows(self):
@@ -25,6 +25,34 @@ class LayoutTest(unittest.TestCase):
 
     def test_blank_is_not_a_document(self):
         self.assertEqual(divider_candidates(np.full((500,800),255,np.uint8)),[])
+
+    def test_rectified_perspective_preserves_dividers(self):
+        body=np.full((700,1000),240,np.uint8)
+        ys=[45,130,230,335,445,555,625]
+        for y in ys:
+            cv2.line(body,(35,y),(965,y),70,2)
+        for i,y in enumerate(ys[:-1]):
+            cv2.putText(body,'Group',(50,y+25),cv2.FONT_HERSHEY_SIMPLEX,.6,60,1)
+            if i%2==0:
+                cv2.putText(body,'0011  222',(55,y+50),cv2.FONT_HERSHEY_SIMPLEX,.6,60,1)
+        src=np.float32([[0,0],[999,0],[999,699],[0,699]])
+        corners=np.float32([[120,70],[1100,140],[1040,850],[60,760]])
+        photo=cv2.warpPerspective(body,cv2.getPerspectiveTransform(src,corners),(1200,950),borderValue=255)
+        photo=cv2.GaussianBlur(photo,(3,3),.7)
+        corrected=rectify_roi(photo,corners)
+        actual=divider_candidates(corrected)
+        self.assertEqual(len(actual),len(ys))
+        for candidate,y in zip(actual,ys):
+            self.assertLess(abs(candidate['y']/corrected.shape[0]-y/700),.012)
+
+    def test_rectify_rejects_invalid_corners(self):
+        image=np.full((500,800),255,np.uint8)
+        for corners in ([[10,10],[700,400],[700,10],[10,400]],
+                        [[-1,10],[700,10],[700,400],[10,400]],
+                        [[10,10],[20,10],[20,20],[10,20]]):
+            with self.subTest(corners=corners):
+                with self.assertRaises(ValueError):
+                    rectify_roi(image,corners)
 
 if __name__=='__main__':
     unittest.main()
