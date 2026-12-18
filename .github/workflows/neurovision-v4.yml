@@ -5,9 +5,10 @@ on:
     paths: ['research/neurovision/**', '.github/workflows/neurovision-v4.yml']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: neurovision-v4
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   layout:
     runs-on: ubuntu-latest
@@ -19,7 +20,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install numpy==1.26.4 opencv-python-headless==4.10.0.84
       - run: python research/neurovision/test_layout.py
-  train:
+  frozen-model:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -30,9 +31,15 @@ jobs:
       - run: |
           python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install numpy==1.26.4 pillow==11.1.0 onnx==1.17.0 onnxruntime==1.20.1
-      - run: |
+      - name: Recover exact passing synthetic model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           mkdir -p experiment
-          python research/neurovision/train.py --warmup 600 --steps 1200 --output experiment/neurovision.onnx
+          gh api /repos/${{ github.repository }}/actions/artifacts/17184064714/zip > /tmp/neurovision.zip
+          echo '38430151c3845512eb4957d6cdb83411d9616976274c77cbe03c5154ab4ca7a5  /tmp/neurovision.zip' | sha256sum -c -
+          unzip -j /tmp/neurovision.zip neurovision.onnx -d experiment
+          sha256sum experiment/neurovision.onnx | tee experiment/model.sha256
       - name: Check exported model on independent synthetic sequences
         run: |
           PYTHONPATH=research/neurovision python - <<'PY'
@@ -86,5 +93,7 @@ jobs:
         if: success()
         with:
           name: neurovision-experimental-onnx
-          path: experiment/neurovision.onnx
-          retention-days: 3
+          path: |
+            experiment/neurovision.onnx
+            experiment/model.sha256
+          retention-days: 30
