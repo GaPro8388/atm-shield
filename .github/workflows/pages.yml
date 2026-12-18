@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -25,12 +26,14 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund
           npm run prepare:ocr
           npm run prepare:vision
+          GH_TOKEN=${{ github.token }} bash prepare-neurovision.sh
           npm test
           for file in app.js core.js data.js db.js sw.js ocr-parser.js ocr-ui.js document-engine.js prepare-ocr.mjs field-app.js field-model.js field-store.js; do node --check "$file"; done
       - name: Test OCR in Chromium
         run: |
-          python -m pip install playwright
-          python -m playwright install --with-deps chromium
+          python -m pip install playwright pillow
+          python -m playwright install --with-deps chromium webkit
+          python tests/neurovision_preview_browser.py
           python tests/vision_web_browser.py
           python tests/ocr_browser.py
           python tests/document_benchmark.py
@@ -61,6 +64,7 @@ jobs:
           npm install --ignore-scripts --no-audit --no-fund
           npm run prepare:ocr
           npm run prepare:vision
+          GH_TOKEN=${{ github.token }} bash prepare-neurovision.sh
       - uses: actions/configure-pages@v5
       - name: Prepare static assets only
         run: |
@@ -68,6 +72,7 @@ jobs:
           cp index.html styles.css app.js core.js data.js db.js sw.js icon.svg manifest.webmanifest .nojekyll public/
           cp ocr-parser.js ocr-ui.js authorization-layout.js document-engine.js browser-vision.js code-strip.js ocr.css public/
           cp field.html field.css field-app.js field-model.js field-store.js public/
+          cp neurovision-preview.html neurovision-preview.css neurovision-preview.js neurovision-decode.js public/
           cp -r icons vendor public/
       - uses: actions/upload-pages-artifact@v3
         with:
