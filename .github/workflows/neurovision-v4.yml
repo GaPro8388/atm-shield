@@ -36,9 +36,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p experiment
-          gh api /repos/${{ github.repository }}/actions/artifacts/17184064714/zip > /tmp/neurovision.zip
-          echo '38430151c3845512eb4957d6cdb83411d9616976274c77cbe03c5154ab4ca7a5  /tmp/neurovision.zip' | sha256sum -c -
+          gh api /repos/${{ github.repository }}/actions/artifacts/17195282453/zip > /tmp/neurovision.zip
+          echo '6031a8c8e0eade5a2ccd3b138fe9fcde835d39105bc3c32f4e740e940af6a5a0  /tmp/neurovision.zip' | sha256sum -c -
           unzip -j /tmp/neurovision.zip neurovision.onnx -d experiment
+          echo 'eee98aad877d9e63cd8e38b4726a108eef741d7b7a967d651c1dbc7e05d00457  experiment/neurovision.onnx' | sha256sum -c -
           sha256sum experiment/neurovision.onnx | tee experiment/model.sha256
       - name: Check exported model on independent synthetic sequences
         run: |
