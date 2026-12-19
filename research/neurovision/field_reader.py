@@ -15,6 +15,18 @@ def prepare_crop(gray):
     """Aspect-preserving candidate normalization; no digit segmentation."""
     if not isinstance(gray, np.ndarray) or gray.dtype != np.uint8 or gray.ndim != 2 or not gray.size:
         raise ValueError("Expected nonempty grayscale crop")
+    # Experimental foreground extent: use threshold only to locate ink,
+    # retain original grayscale pixels and a small antialiasing margin.
+    # Uniform/low-contrast fields remain untouched, not certified blank.
+    if int(gray.max()) - int(gray.min()) >= 24:
+        threshold, _ = cv2.threshold(gray, 0, 255,
+                                     cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+        mask = (gray <= threshold).astype(np.uint8)
+        x, y, bw, bh = cv2.boundingRect(mask)
+        if bw and bh:
+            margin = 2
+            gray = gray[max(0, y-margin):min(gray.shape[0], y+bh+margin),
+                        max(0, x-margin):min(gray.shape[1], x+bw+margin)]
     h, w = gray.shape
     scale = min(24 / h, (WIDTH - 8) / w)
     nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
