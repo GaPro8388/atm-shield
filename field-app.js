@@ -526,9 +526,9 @@ async function checkOfflineReady() {
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-vision-web-4-nvtest') {
+  if (cacheName === 'atm-shield-demo-v2-nv-auto-1') {
     const cache = await caches.open(cacheName);
-    const assets = ['field.html','field-app.js?v=vision-web-4-nvtest','field-model.js?v=vision-web-4','field-store.js','field.css?v=vision-web-4','styles.css','data.js','core.js','authorization-layout.js?v=vision-web-4','ocr-ui.js?v=vision-web-4','browser-vision.js?v=vision-web-4','code-strip.js?v=strip-2','ocr-parser.js?v=vision-web-4','document-engine.js?v=vision-web-4','ocr.css?v=vision-web-4'];
+    const assets = ['field.html','field-app.js?v=nv-auto-1','field-model.js?v=vision-web-4','field-store.js','field.css?v=vision-web-4','styles.css','data.js','core.js','authorization-layout.js?v=vision-web-4','ocr-ui.js?v=vision-web-4','browser-vision.js?v=vision-web-4','code-strip.js?v=strip-2','ocr-parser.js?v=vision-web-4','document-engine.js?v=vision-web-4','ocr.css?v=vision-web-4'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);
   }
   network();

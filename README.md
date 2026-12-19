@@ -59,3 +59,10 @@ Nhánh feature/vision-agent-web dùng PaddleOCR.js PP-OCRv6 tiếng Việt và O
 
 ### Vision Web: đọc vùng mã bằng hai engine
 PaddleOCR phát hiện bố cục và đọc cơ cấu/tổng; Tesseract đọc lại vùng mã trên pixel ở hai ảnh chuẩn bị khác nhau. Không sửa chữ số bằng độ dài hay tổng tiền. Các lượt không thống nhất chỉ hiển thị nháp, soát mã và hai tổng độc lập trước tạo phiên. Chưa công nhận kết quả trên thiết bị thật cho đến khi nghiệm thu.
+
+### NeuroVision V4: chụp/chọn ảnh rồi nhận diện
+Mở `neurovision-preview.html`, bấm **Chụp ảnh** hoặc **Chọn ảnh**, rồi **Nhận diện ảnh**. PaddleOCR tìm các vùng chỉ chứa số; V4 đọc pixel của từng vùng. Bảng hiển thị ảnh cắt cạnh kết quả để soát. Vùng hai bộ đọc không thống nhất hiện **Cần soát**, giữ riêng kết quả thô V4 và không thay bằng số của bộ dò vùng. Nếu một khung chứa nhiều cụm số mà chưa tách được theo khoảng trắng trên ảnh, khung đó được giữ ở trạng thái chưa đọc. Không đoán độ dài mã, không cắt bớt chữ số hoặc suy ra mã theo tổng tiền.
+
+**Sửa vùng đọc** là lựa chọn dự phòng, đóng ban đầu; không cần khoanh tay để bắt đầu quét. Tài nguyên cùng nguồn, ảnh không tải lên máy chủ. Trang này chỉ liệt kê vùng số: chưa ghép thành cặp mã ATM/số tiền, không tạo phiên hoặc tự xác nhận tổng. Bộ dò có thể bỏ sót vùng chứa cả chữ và số, chữ viết tay hoặc ảnh mờ. Canvas trang giới hạn 3 triệu pixel / cạnh dài 2000; vùng được đọc tuần tự, tối đa 120 vùng; giải phóng bộ dò trước khi tải V4.
+
+Kiểm thử `python tests/neurovision_preview_browser.py` chạy bộ dò và ONNX thật trên Chromium/WebKit, kiểm thao tác không khoanh tay, chọn ảnh/camera, giữ số 0 đầu, kết quả bất đồng, quét lại, sửa vùng dự phòng và xóa kết quả cũ. Ảnh Arial độc lập đã bộc lộ V4 đọc nhầm `1` thành `4`; các kết quả bất đồng phải bị giữ để soát. Đây là nghiệm thu luồng thao tác và xử lý bất đồng, chưa phải chứng nhận độ chính xác toàn tài liệu hoặc iPhone thật.

@@ -1,3 +1,45 @@
 <!doctype html>
-<html lang="vi" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ATM SHIELD – NeuroVision V4 TEST</title><link rel="stylesheet" href="./styles.css"><link rel="stylesheet" href="./neurovision-preview.css"><script type="module" src="./neurovision-preview.js"></script></head>
-<body><main class="nv-shell"><a href="./field.html">← Về ATM SHIELD</a><h1>NeuroVision V4 – TEST</h1><p class="nv-warning">Thử riêng bộ não đọc một cụm số. Chưa tự bóc toàn bộ giấy, không tạo phiên, không lưu kết quả. Chỉ dùng ảnh giả lập hoặc ảnh đã được phép. Không tải ảnh lên máy chủ.</p><label for="nv-file">Chọn ảnh thử nghiệm</label><input id="nv-file" type="file" accept="image/*"><p>Chạm hai góc đối diện để khoanh sát một mã ATM hoặc một số tiền. Có thể đọc lần lượt nhiều cụm số.</p><div class="nv-image" id="nv-image" hidden><img id="nv-photo" alt="Ảnh kiểm thử"><span id="nv-box"></span></div><div class="nv-actions"><button class="button secondary" id="nv-reset" disabled>Khoanh lại</button><button class="button" id="nv-run" disabled>Đọc cụm số V4</button><button class="button secondary" id="nv-clear">Làm sạch ảnh test</button></div><p id="nv-status" role="status" aria-live="polite">Chưa chọn ảnh.</p><div class="nv-output"><small>Kết quả thô · chưa xác minh</small><output id="nv-result">—</output></div><canvas id="nv-input" width="256" height="32" aria-label="Vùng ảnh đã chuẩn hóa"></canvas><p>Không tự sửa chữ số theo số lượng hoặc tổng tiền. Không dùng kết quả này làm căn cứ nạp quỹ.</p></main></body></html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#142c52">
+  <title>ATM SHIELD – NeuroVision V4</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./neurovision-preview.css?v=nv-auto-1">
+  <script type="module" src="./neurovision-preview.js?v=nv-auto-1"></script>
+</head>
+<body>
+  <main class="nv-shell">
+    <a href="./field.html">← Về ATM SHIELD</a>
+    <div class="nv-heading"><h1>NeuroVision V4</h1><span>THỬ NGHIỆM</span></div>
+    <p>Chụp hoặc chọn ảnh, rồi bấm nhận diện. Ứng dụng tự tìm vùng số để đọc.</p>
+    <div class="nv-actions nv-pickers">
+      <label class="button secondary nv-file">Chụp ảnh<input id="nv-camera" type="file" accept="image/*" capture="environment"></label>
+      <label class="button secondary nv-file">Chọn ảnh<input id="nv-file" type="file" accept="image/*"></label>
+    </div>
+    <button class="button full" id="nv-run" disabled>Nhận diện ảnh</button>
+    <progress id="nv-progress" aria-label="Tiến độ nhận diện" hidden></progress>
+    <p id="nv-status" role="status" aria-live="polite">Chưa chọn ảnh.</p>
+    <section id="nv-results" class="nv-output" aria-labelledby="nv-result-title" hidden>
+      <h2 id="nv-result-title">Các vùng số tìm thấy</h2>
+      <p class="note">Kết quả thử nghiệm. Soát lại từng vùng với ảnh gốc; chưa tạo phiên tiếp quỹ.</p>
+      <div class="nv-table"><table><thead><tr><th scope="col">Vùng ảnh</th><th scope="col">Kết quả V4</th></tr></thead><tbody id="nv-rows"></tbody></table></div>
+    </section>
+    <div id="nv-photo-panel" hidden>
+      <div class="nv-image" id="nv-image"><img id="nv-photo" alt="Ảnh đã chọn"><div id="nv-boxes" aria-hidden="true"></div><span id="nv-box" aria-hidden="true"></span></div>
+      <details id="nv-advanced">
+        <summary>Sửa vùng đọc (nếu cần)</summary>
+        <label class="nv-manual"><input type="checkbox" id="nv-manual"> Tự khoanh một vùng số</label>
+        <p class="note">Bật tùy chọn trên rồi chạm hai góc đối diện của vùng cần đọc.</p>
+        <div class="nv-actions"><button class="button secondary" id="nv-reset" disabled>Khoanh lại</button><button class="button" id="nv-read-region" disabled>Đọc vùng đã chọn</button></div>
+        <output id="nv-result" aria-live="polite">—</output>
+        <canvas id="nv-input" width="256" height="32" aria-label="Vùng số đã chuẩn hóa"></canvas>
+      </details>
+      <button class="button secondary" id="nv-clear">Xóa ảnh</button>
+    </div>
+    <p class="nv-privacy">Ảnh được xử lý trên thiết bị, không tải lên máy chủ.</p>
+  </main>
+</body>
+</html>
