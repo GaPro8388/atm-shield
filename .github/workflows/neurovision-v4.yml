@@ -87,6 +87,10 @@ jobs:
         run: |
           set -o pipefail
           python research/neurovision/benchmark_field_reader.py experiment/neurovision.onnx | tee experiment/field-reader.txt
+      - name: Diagnose synthetic document using oracle boxes (not layout acceptance)
+        run: |
+          set -o pipefail
+          python research/neurovision/benchmark_document.py experiment/neurovision.onnx | tee experiment/document-oracle.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -94,6 +98,7 @@ jobs:
           path: |
             experiment/metrics.json
             experiment/field-reader.txt
+            experiment/document-oracle.txt
           if-no-files-found: warn
           retention-days: 3
       - uses: actions/upload-artifact@v4
