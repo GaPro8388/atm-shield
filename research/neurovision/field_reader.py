@@ -11,10 +11,38 @@ from train import ALPHABET, HEIGHT, WIDTH, prefix_beam
 MODEL_SHA256 = "eee98aad877d9e63cd8e38b4726a108eef741d7b7a967d651c1dbc7e05d00457"
 
 
+def deslant_candidate(gray):
+    """Experimental robust within-component shear; no token decoding or repair."""
+    if int(gray.max()) - int(gray.min()) < 24:
+        return gray
+    _, mask = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    slopes = []
+    for i in range(1, count):
+        x, y, w, h, area = stats[i]
+        if h < 8 or w < 4 or area < 20 or not 0.25 <= w / h <= 1.1:
+            continue
+        m = cv2.moments((labels[y:y+h, x:x+w] == i).astype(np.uint8))
+        if m["mu02"] > 0:
+            slopes.append(m["mu11"] / m["mu02"])
+    if len(slopes) < 4:
+        return gray
+    slope = float(np.median(slopes))
+    if not 0.12 <= abs(slope) <= 0.40:
+        return gray
+    h, w = gray.shape
+    pad = int(np.ceil(abs(slope) * h / 2)) + 2
+    matrix = np.array([[1, -slope, pad + slope * (h-1)/2],
+                       [0, 1, 0]], dtype=np.float32)
+    return cv2.warpAffine(gray, matrix, (w+2*pad, h),
+                          flags=cv2.INTER_LINEAR, borderValue=255)
+
+
 def prepare_crop(gray):
     """Aspect-preserving candidate normalization; no digit segmentation."""
     if not isinstance(gray, np.ndarray) or gray.dtype != np.uint8 or gray.ndim != 2 or not gray.size:
         raise ValueError("Expected nonempty grayscale crop")
+    gray = deslant_candidate(gray)
     # Experimental foreground extent: use threshold only to locate ink,
     # retain original grayscale pixels and a small antialiasing margin.
     # Uniform/low-contrast fields remain untouched, not certified blank.
