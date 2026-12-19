@@ -23,11 +23,13 @@ def main():
     cases = ["001122", "000", "999999999999", "123", "111.222", "000,001"]
     cases += ["".join(rng.choice("0123456789") for _ in range(rng.randint(3, 12)))
               for _ in range(26)]
+    # Freeze the font assignment before varying padding: paired comparison.
+    paired_fonts = [rng.choice(fonts) for _ in cases]
     failed = False
     for padding in (2, 12):
         exact = 0
-        for expected in cases:
-            font = ImageFont.truetype(str(rng.choice(fonts)), 23)
+        for expected, font_path in zip(cases, paired_fonts):
+            font = ImageFont.truetype(str(font_path), 23)
             left, top, right, bottom = font.getbbox(expected)
             w, h = right-left+2*padding, bottom-top+2*padding
             image = Image.new("L", (w+20, h+20), 255)
