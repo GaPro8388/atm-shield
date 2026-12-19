@@ -39,6 +39,10 @@ def main():
                 actual = reader.read(np.asarray(image), {"field": (10,10,10+w,10+h)})["field"]
             except ValueError:
                 actual = None
+            if actual != expected:
+                print(f"mismatch padding={padding} font={font_path.name} "
+                      f"expected={expected!r} actual={actual!r} "
+                      f"crop={w}x{h}", flush=True)
             exact += actual == expected
         print(f"padding={padding}: exact={exact}/{len(cases)}", flush=True)
         failed |= exact != len(cases)
