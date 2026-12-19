@@ -30,7 +30,7 @@ jobs:
           python-version: '3.11'
       - run: |
           python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install numpy==1.26.4 pillow==11.1.0 onnx==1.17.0 onnxruntime==1.20.1
+          python -m pip install numpy==1.26.4 pillow==11.1.0 onnx==1.17.0 onnxruntime==1.20.1 opencv-python-headless==4.10.0.84
       - name: Recover exact passing synthetic model
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,11 +83,17 @@ jobs:
               json.dump({'exact':exact,'total':128,'length_buckets':buckets,'repeat_exact':repeated_correct,'repeat_total':repeated_total,'leading_zero_exact':zero_correct,'leading_zero_total':zero_total,'synthetic_only':True,'failures':failures}, f, indent=2)
           assert exact == 128, 'Experimental model not ready; exact sequence gate failed'
           PY
+      - name: Check frozen reader on paired synthetic field crops
+        run: |
+          set -o pipefail
+          python research/neurovision/benchmark_field_reader.py experiment/neurovision.onnx | tee experiment/field-reader.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: neurovision-diagnostics
-          path: experiment/metrics.json
+          path: |
+            experiment/metrics.json
+            experiment/field-reader.txt
           if-no-files-found: warn
           retention-days: 3
       - uses: actions/upload-artifact@v4
