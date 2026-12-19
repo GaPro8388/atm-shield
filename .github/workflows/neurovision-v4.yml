@@ -87,6 +87,11 @@ jobs:
         run: |
           set -o pipefail
           python research/neurovision/benchmark_field_reader.py experiment/neurovision.onnx | tee experiment/field-reader.txt
+      - name: Install independent synthetic font family
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-liberation2
+          test -n "$(find /usr/share/fonts/truetype/liberation2 -name '*Sans*.ttf' -print -quit)"
       - name: Diagnose synthetic document using oracle boxes (not layout acceptance)
         run: |
           set -o pipefail
