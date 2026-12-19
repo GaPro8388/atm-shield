@@ -63,6 +63,7 @@ function sackArt(sack = null) {
 
 let state, revision = 0, screen = 'home', pointId = null, atmId = null;
 let busy = false, saveQueue = Promise.resolve(), pendingWrites = 0, toastTimer, waitingWorker, offlineReady = false;
+let offlineRetryTimer, offlineRetryCount = 0;
 let monitorGroup = 'all', monitorDay = '', monitorShift = 'all';
 
 const session = () => state.sessions.find(item => item.id === state.activeSessionId) || null;
@@ -517,21 +518,31 @@ function network() {
   $('#field-network').classList.toggle('offline',!navigator.onLine);
 }
 async function checkOfflineReady() {
+  clearTimeout(offlineRetryTimer);
   offlineReady = false;
   const controller = navigator.serviceWorker.controller;
-  if (!controller) { network();return; }
+  if (!controller) { network();retryOfflineCheck();return; }
   const cacheName = await new Promise(resolve => {
     const channel = new MessageChannel();
     const timer = setTimeout(() => { channel.port1.close();resolve(null); },1200);
     channel.port1.onmessage = event => { clearTimeout(timer);channel.port1.close();resolve(event.data); };
     controller.postMessage('GET_CACHE_VERSION',[channel.port2]);
   });
-  if (cacheName === 'atm-shield-demo-v2-vision-web-4-nvtest') {
+  if (cacheName === 'atm-shield-demo-v2-nv-auto-1') {
     const cache = await caches.open(cacheName);
-    const assets = ['field.html','field-app.js?v=vision-web-4-nvtest','field-model.js?v=vision-web-4','field-store.js','field.css?v=vision-web-4','styles.css','data.js','core.js','authorization-layout.js?v=vision-web-4','ocr-ui.js?v=vision-web-4','browser-vision.js?v=vision-web-4','code-strip.js?v=strip-2','ocr-parser.js?v=vision-web-4','document-engine.js?v=vision-web-4','ocr.css?v=vision-web-4'];
+    const assets = ['field.html','field-app.js?v=nv-auto-1','field-model.js?v=vision-web-4','field-store.js','field.css?v=vision-web-4','styles.css','data.js','core.js','authorization-layout.js?v=vision-web-4','ocr-ui.js?v=vision-web-4','browser-vision.js?v=vision-web-4','code-strip.js?v=strip-2','ocr-parser.js?v=vision-web-4','document-engine.js?v=vision-web-4','ocr.css?v=vision-web-4'];
     offlineReady = (await Promise.all(assets.map(path => cache.match(new URL(path,location.href).href)))).every(Boolean);
   }
   network();
+  if (offlineReady) offlineRetryCount = 0;
+  else retryOfflineCheck();
+}
+function retryOfflineCheck() {
+  // A controller claim or its first message can arrive after the initial
+  // readiness check. Retry the same cache verification; never infer readiness.
+  if (offlineRetryCount >= 3) return;
+  offlineRetryCount++;
+  offlineRetryTimer = setTimeout(() => { checkOfflineReady().catch(() => {}); },750);
 }
 window.addEventListener('online',network);
 window.addEventListener('offline',network);
