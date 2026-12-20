@@ -61,7 +61,9 @@ def prepare_crop(gray):
             gray = gray[max(0, y-margin):min(gray.shape[0], y+bh+margin),
                         max(0, x-margin):min(gray.shape[1], x+bw+margin)]
     h, w = gray.shape
-    scale = min(24 / h, (WIDTH - 8) / w)
+    # Match training glyph scale more closely: never enlarge an already
+    # fitting crop. Preserve native antialiasing and digit topology.
+    scale = min(1.0, 24 / h, (WIDTH - 8) / w)
     nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
     if nh < 8:
         raise ValueError("Crop too wide for recognizer; review required")
