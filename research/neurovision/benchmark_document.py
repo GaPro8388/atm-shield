@@ -86,6 +86,10 @@ def main():
         totals = sum(actual[k] == expected[k] for k in ("grand_count","grand_amount"))
         candidates = divider_candidates(gray)
         print(f"seed={seed} oracle_fields={exact}/{len(expected)} pairs={paired}/{len(pairs)} blank_outputs={empty}/{len(blanks)} independent_totals={totals}/2 separator_candidates={len(candidates)}",flush=True)
+        # Synthetic-only diagnostics: preserve all labels and exact-match gates.
+        for key, target in expected.items():
+            if actual[key] != target:
+                print(f"synthetic_mismatch seed={seed} field={key} font={fonts[seed % len(fonts)].name} expected={target!r} actual={actual[key]!r}", flush=True)
         failed |= exact != len(expected)
     print("Manual oracle boxes only; blank output is not proof of empty group; automatic layout gate NOT evaluated.",flush=True)
     raise SystemExit(int(failed))
