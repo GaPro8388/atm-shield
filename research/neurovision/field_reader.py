@@ -43,7 +43,7 @@ def deslant_candidate(gray):
                           flags=cv2.INTER_LINEAR, borderValue=255)
 
 
-def prepare_crop(gray):
+def prepare_crop(gray, *, allow_upscale=False):
     """Aspect-preserving candidate normalization; no digit segmentation."""
     if not isinstance(gray, np.ndarray) or gray.dtype != np.uint8 or gray.ndim != 2 or not gray.size:
         raise ValueError("Expected nonempty grayscale crop")
@@ -63,7 +63,9 @@ def prepare_crop(gray):
     h, w = gray.shape
     # Match training glyph scale more closely: never enlarge an already
     # fitting crop. Preserve native antialiasing and digit topology.
-    scale = min(1.0, 24 / h, (WIDTH - 8) / w)
+    scale = min(24 / h, (WIDTH - 8) / w)
+    if not allow_upscale:
+        scale = min(1.0, scale)
     nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
     if nh < 8:
         raise ValueError("Crop too wide for recognizer; review required")
@@ -93,8 +95,23 @@ class FieldReader:
         results = {}
         for name, crop in crop_confirmed_fields(gray, confirmed_boxes).items():
             tensor = prepare_crop(crop)
-            logits = self.session.run(["log_probs"], {"image": tensor})[0]
-            if logits.shape != (WIDTH // 4, 1, len(ALPHABET) + 1) or not np.isfinite(logits).all():
-                raise ValueError("Unexpected recognizer output")
-            results[name] = "".join(ALPHABET[n - 1] for n in prefix_beam(logits[:, 0, :]))
+            def infer(candidate):
+                logits = self.session.run(["log_probs"], {"image": candidate})[0]
+                if logits.shape != (WIDTH // 4, 1, len(ALPHABET) + 1) or not np.isfinite(logits).all():
+                    raise ValueError("Unexpected recognizer output")
+                return logits[:, 0, :]
+
+            primary = infer(tensor)
+            alternate = prepare_crop(crop, allow_upscale=True)
+            if np.array_equal(tensor, alternate):
+                decoded = prefix_beam(primary)
+            else:
+                # Experimental sequence-level agreement only. CTC frames
+                # are not aligned across scales; do not average frame logits.
+                first = prefix_beam(primary)
+                second = prefix_beam(infer(alternate))
+                if tuple(first) != tuple(second):
+                    raise ValueError("Scale disagreement; review required")
+                decoded = first
+            results[name] = "".join(ALPHABET[n - 1] for n in decoded)
         return results
