@@ -30,6 +30,11 @@ def deslant_candidate(gray):
     slope = float(np.median(slopes))
     if not 0.12 <= abs(slope) <= 0.40:
         return gray
+    # A true shared shear should be supported by most glyphs. Intrinsic
+    # digit asymmetry alone is not evidence of a slanted line.
+    support = sum(np.sign(s) == np.sign(slope) and abs(s) >= 0.08 for s in slopes)
+    if support / len(slopes) < 0.75:
+        return gray
     h, w = gray.shape
     pad = int(np.ceil(abs(slope) * h / 2)) + 2
     matrix = np.array([[1, -slope, pad + slope * (h-1)/2],
