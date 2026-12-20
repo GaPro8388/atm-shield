@@ -90,8 +90,24 @@ jobs:
       - name: Install independent synthetic font family
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fonts-liberation2
-          test -n "$(find /usr/share/fonts/truetype/liberation2 -name '*Sans*.ttf' -print -quit)"
+          sudo apt-get install -y --no-install-recommends fonts-liberation fontconfig
+          # Normalize the distribution-specific font location without changing the benchmark.
+          sudo mkdir -p /usr/share/fonts/truetype/liberation2
+          while IFS= read -r font; do
+            test -f "$font" || continue
+            dest="/usr/share/fonts/truetype/liberation2/$(basename "$font")"
+            if [ "$font" != "$dest" ]; then sudo ln -sf "$font" "$dest"; fi
+          done < <(fc-list -f '%{file}\n' 'Liberation Sans' | sort -u)
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import ImageFont
+          fonts = sorted(Path('/usr/share/fonts/truetype/liberation2').glob('*Sans*.ttf'))
+          assert fonts, 'Liberation Sans unavailable'
+          for path in fonts:
+              font = ImageFont.truetype(str(path), 23)
+              assert font.getname()[0] == 'Liberation Sans', str(path)
+              print(path, font.getname())
+          PY
       - name: Diagnose synthetic document using oracle boxes (not layout acceptance)
         run: |
           set -o pipefail
