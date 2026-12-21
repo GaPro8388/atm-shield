@@ -49,10 +49,11 @@ def strict_metrics(boxes, expected):
             t=expected[i]
             if overlap(boxes[j],t)==(t[2]-t[0])*(t[3]-t[1]):
                 candidates[i].append(j)
-    return dict(exact_unique=sum(len(c)==1 for c in candidates),
+    touches=[sum(i in ids for ids in links) for i in range(len(expected))]
+    return dict(exact_unique=sum(len(c)==1 and touches[i]==1 for i,c in enumerate(candidates)),
                 targets=len(expected), merged=sum(len(ids)>1 for ids in links),
                 unmatched=sum(not ids for ids in links),
-                duplicate_targets=sum(len(c)>1 for c in candidates))
+                duplicate_targets=sum(n>1 for n in touches))
 
 def check_strict_metrics():
     t=[(0,0,10,10),(20,0,30,10)]
@@ -60,6 +61,8 @@ def check_strict_metrics():
     assert strict_metrics([(0,0,30,10)],t)["merged"]==1
     assert strict_metrics(t,t)["exact_unique"]==2
     assert strict_metrics([t[0],t[0]],t)["duplicate_targets"]==1
+    assert strict_metrics([t[0],(0,0,5,10)],t)["exact_unique"]==0
+    assert strict_metrics([t[0],(0,0,5,10)],t)["duplicate_targets"]==1
 
 if __name__=="__main__":
     check_strict_metrics()
