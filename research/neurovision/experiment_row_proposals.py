@@ -24,6 +24,21 @@ def propose_rows(gray):
                       min(w,int(x+bw)+2),min(h,int(y+bh)+2)))
     return sorted(boxes,key=lambda b:(b[1],b[0]))
 
+def propose_rows_normalized(gray):
+    """Single hypothesis: local background normalization before unchanged detector."""
+    if gray.ndim != 2 or gray.dtype != np.uint8:
+        raise ValueError("Expected grayscale uint8")
+    h, w = gray.shape
+    if min(h,w)<100 or max(h,w)>2048:
+        raise ValueError("Unsupported ROI dimensions")
+    # Closing estimates the light paper background without using field labels.
+    k = max(31, (min(h,w)//12)|1)
+    background = cv2.morphologyEx(gray, cv2.MORPH_CLOSE,
+                                  cv2.getStructuringElement(cv2.MORPH_RECT,(k,k)))
+    normalized = cv2.divide(gray, np.maximum(background,1), scale=255)
+    return propose_rows(normalized)
+
+
 def coverage(boxes, expected):
     """Diagnostic only: one proposal must cover each nonblank oracle field's ink.
     Oracle boxes are evaluation inputs only, never detector inputs.
@@ -89,4 +104,7 @@ if __name__=="__main__":
             print(seed,name,"ink_coverage",coverage(proposals,targets),
                   "/",len(targets),"proposals",len(proposals),
                   "strict",strict_metrics(proposals,targets),flush=True)
+            normalized = propose_rows_normalized(img)
+            print(seed,name,"background_normalized","proposals",len(normalized),
+                  "strict",strict_metrics(normalized,targets),flush=True)
     print("Diagnostic only; no semantic assignment, blank verification or acceptance.")
