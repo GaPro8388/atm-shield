@@ -12,7 +12,7 @@ concurrency:
 jobs:
   layout:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,6 +20,43 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install numpy==1.26.4 opencv-python-headless==4.10.0.84
       - run: python research/neurovision/test_layout.py
+      - name: Install CPU dependencies for pixel diagnostics
+        run: |
+          python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install pillow==11.1.0 onnxruntime==1.20.1
+      - name: Install independent synthetic font family
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-liberation fontconfig
+          # Normalize the distribution-specific font location without changing the benchmark.
+          sudo mkdir -p /usr/share/fonts/truetype/liberation2
+          while IFS= read -r font; do
+            test -f "$font" || continue
+            dest="/usr/share/fonts/truetype/liberation2/$(basename "$font")"
+            if [ "$font" != "$dest" ]; then sudo ln -sf "$font" "$dest"; fi
+          done < <(fc-list -f '%{file}\n' 'Liberation Sans' | sort -u)
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import ImageFont
+          fonts = sorted(Path('/usr/share/fonts/truetype/liberation2').glob('*Sans*.ttf'))
+          assert fonts, 'Liberation Sans unavailable'
+          for path in fonts:
+              font = ImageFont.truetype(str(path), 23)
+              assert font.getname()[0] == 'Liberation Sans', str(path)
+              print(path, font.getname())
+          PY
+      - name: Measure pixel proposals (diagnostic only)
+        run: |
+          set -o pipefail
+          mkdir -p experiment
+          python research/neurovision/experiment_row_proposals.py | tee experiment/row-proposals.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neurovision-layout-diagnostics
+          path: experiment/row-proposals.txt
+          if-no-files-found: warn
+          retention-days: 3
   frozen-model:
     runs-on: ubuntu-latest
     timeout-minutes: 15
