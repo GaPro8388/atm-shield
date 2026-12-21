@@ -74,7 +74,9 @@ if __name__=="__main__":
     for seed,counts in ((951101,(2,0,3,1,0,4)),(951103,(0,4,1,2,3))):
         gray,boxes,expected,_,_=document(seed,counts,fonts[seed%len(fonts)])
         for name,img in (("clean",gray),("blur",cv2.GaussianBlur(gray,(5,5),1.2)),
-                         ("dim",np.uint8(gray.astype(np.float32)*.55))):
+                         ("dim",np.uint8(gray.astype(np.float32)*.55)),
+                         ("uneven_light",np.uint8(gray.astype(np.float32)*
+                            np.linspace(.38,1.0,gray.shape[1],dtype=np.float32)[None,:]))):
             proposals=propose_rows(img)
             targets=[]
             for key,(x0,y0,x1,y1) in boxes.items():
