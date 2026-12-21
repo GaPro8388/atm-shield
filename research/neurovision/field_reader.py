@@ -69,11 +69,7 @@ def prepare_crop(gray, *, allow_upscale=False):
     nw, nh = max(1, round(w * scale)), max(1, round(h * scale))
     if nh < 8:
         raise ValueError("Crop too wide for recognizer; review required")
-    # Experiment: preserve stroke edges during enlargement using cubic interpolation.
-    # Native and downscaled paths remain unchanged; scale agreement is still mandatory.
-    interpolation = (cv2.INTER_AREA if scale < 1 else
-                     cv2.INTER_CUBIC if scale > 1 else cv2.INTER_LINEAR)
-    resized = cv2.resize(gray, (nw, nh), interpolation=interpolation)
+    resized = cv2.resize(gray, (nw, nh), interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
     canvas = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
     canvas[4:4 + nh, 4:4 + nw] = resized
     return canvas.astype(np.float32)[None, None] / 255.0
