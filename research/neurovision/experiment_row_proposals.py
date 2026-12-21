@@ -36,7 +36,33 @@ def coverage(boxes, expected):
             hits+=1
     return hits
 
+
+def strict_metrics(boxes, expected):
+    """Numeric-target diagnostic; unmatched proposals may include headings."""
+    def overlap(a,b):
+        return max(0,min(a[2],b[2])-max(a[0],b[0])) * max(0,min(a[3],b[3])-max(a[1],b[1]))
+    links=[[i for i,t in enumerate(expected) if overlap(p,t)>0] for p in boxes]
+    candidates=[[] for _ in expected]
+    for j,ids in enumerate(links):
+        if len(ids)==1:
+            i=ids[0]
+            t=expected[i]
+            if overlap(boxes[j],t)==(t[2]-t[0])*(t[3]-t[1]):
+                candidates[i].append(j)
+    return dict(exact_unique=sum(len(c)==1 for c in candidates),
+                targets=len(expected), merged=sum(len(ids)>1 for ids in links),
+                unmatched=sum(not ids for ids in links),
+                duplicate_targets=sum(len(c)>1 for c in candidates))
+
+def check_strict_metrics():
+    t=[(0,0,10,10),(20,0,30,10)]
+    assert strict_metrics([(0,0,5,10)],t)["exact_unique"]==0
+    assert strict_metrics([(0,0,30,10)],t)["merged"]==1
+    assert strict_metrics(t,t)["exact_unique"]==2
+    assert strict_metrics([t[0],t[0]],t)["duplicate_targets"]==1
+
 if __name__=="__main__":
+    check_strict_metrics()
     from benchmark_document import document
     from pathlib import Path
     fonts=sorted(Path("/usr/share/fonts/truetype/liberation2").glob("*Sans*.ttf"))
@@ -56,5 +82,6 @@ if __name__=="__main__":
                     targets.append((x0+int(xx.min()),y0+int(yy.min()),
                                     x0+int(xx.max())+1,y0+int(yy.max())+1))
             print(seed,name,"ink_coverage",coverage(proposals,targets),
-                  "/",len(targets),"proposals",len(proposals),flush=True)
+                  "/",len(targets),"proposals",len(proposals),
+                  "strict",strict_metrics(proposals,targets),flush=True)
     print("Diagnostic only; no semantic assignment, blank verification or acceptance.")
