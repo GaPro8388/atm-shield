@@ -78,8 +78,9 @@ def main():
         for key, box in boxes.items():
             try:
                 actual.update(reader.read(gray,{key:box}))
-            except ValueError:
+            except ValueError as exc:
                 actual[key] = None
+                print(f"synthetic_rejection seed={seed} field={key} reason={exc}", flush=True)
         exact = sum(actual[k] == v for k,v in expected.items())
         paired = sum(actual[a] == c and actual[b] == d for a,b,c,d in pairs)
         empty = sum(actual[k] == "" for k in blanks)
