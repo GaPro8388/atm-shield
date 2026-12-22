@@ -63,6 +63,36 @@ def propose_group_bands(gray):
     return dividers, assigned, ambiguous
 
 
+def propose_group_bands_deskewed(gray):
+    """Research candidate: estimate roll from separators, retain affine mapping.
+
+    All returned boxes are in the corrected image coordinates. No oracle
+    angle or field labels enter this function. Uncertain roll is not corrected.
+    """
+    from layout import divider_candidates
+    dividers = divider_candidates(gray)
+    h, w = gray.shape
+    matrix = np.eye(2, 3, dtype=np.float64)
+    angles = np.degrees(np.arctan([d["slope"] for d in dividers]))
+    angle = float(np.median(angles)) if len(angles) >= 3 else 0.
+    if (len(angles) >= 3 and abs(angle) >= .15
+            and np.median(np.abs(angles-angle)) <= .5):
+        matrix = cv2.getRotationMatrix2D((w/2, h/2), angle, 1.)
+        # Expand canvas so correction cannot silently crop edge fields.
+        corners = np.array([[0,0,1],[w,0,1],[w,h,1],[0,h,1]])
+        mapped = corners @ matrix.T
+        lo = np.floor(mapped.min(axis=0))
+        hi = np.ceil(mapped.max(axis=0))
+        ow, oh = (hi-lo).astype(int)
+        if max(ow, oh) <= 2048:
+            matrix[:,2] -= lo
+            gray = cv2.warpAffine(gray, matrix, (int(ow),int(oh)),
+                                  borderValue=255)
+        else:
+            matrix = np.eye(2, 3, dtype=np.float64)
+    return gray, matrix, propose_group_bands(gray)
+
+
 def band_metrics(dividers, assigned, targets, expected_bands):
     """Oracle group labels used only for evaluation, never for assignment."""
     correct = 0
@@ -178,4 +208,22 @@ if __name__=="__main__":
                   band_metrics(dividers,assigned,targets,labels),
                   "clipped_fields",sum(bool(v) for v in expected.values())-len(targets),
                   "expected_dividers",len(counts)+1,"ambiguous",len(ambiguous),flush=True)
+            corrected, correction, (ds, assigned2, ambiguous2) = propose_group_bands_deskewed(img)
+            # Compose transforms only for evaluation; never feed labels to detector.
+            combined = correction @ np.vstack((matrix, [0.,0.,1.]))
+            corrected_targets, corrected_labels = [], []
+            for key,(x0,y0,x1,y1) in boxes.items():
+                if not expected[key]:
+                    continue
+                yy,xx=np.where(gray[y0:y1,x0:x1]<100)
+                if not len(xx):
+                    continue
+                pts=np.column_stack((xx+x0,yy+y0,np.ones(len(xx)))) @ combined.T
+                lo=np.floor(pts.min(axis=0)).astype(int)
+                hi=np.ceil(pts.max(axis=0)).astype(int)+1
+                corrected_targets.append((*lo.tolist(),*hi.tolist()))
+                corrected_labels.append(len(counts)+1 if key.startswith('grand_') else int(key.split(':')[0])+1)
+            print(seed,"rotation",angle,"deskew_candidate",
+                  band_metrics(ds,assigned2,corrected_targets,corrected_labels),
+                  "ambiguous",len(ambiguous2),flush=True)
     print("Diagnostic only; no semantic assignment, blank verification or acceptance.")
