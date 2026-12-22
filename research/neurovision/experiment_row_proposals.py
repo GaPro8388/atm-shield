@@ -39,6 +39,45 @@ def propose_rows_normalized(gray):
     return propose_rows(normalized)
 
 
+def propose_group_bands(gray):
+    """Assign whole proposals to pixel-derived bands; reject ambiguous crossings.
+
+    Band indices are geometric candidates, not verified group identities.
+    No expected count, field labels or numeric values enter this detector.
+    """
+    from layout import divider_candidates
+    dividers = divider_candidates(gray)
+    boxes = propose_rows(gray)
+    assigned, ambiguous = [], []
+    for box in boxes:
+        x0, y0, x1, y1 = box
+        offsets = [(d["y"] + d["slope"] * (x - gray.shape[1]/2))
+                   for d in dividers for x in (x0, x1)]
+        if any(min(a,b) < y1 and max(a,b) >= y0
+               for a,b in zip(offsets[::2], offsets[1::2])):
+            ambiguous.append(box)
+            continue
+        band = sum(d["y"] + d["slope"]*((x0+x1)/2-gray.shape[1]/2)
+                   < y0 for d in dividers)
+        assigned.append((band, box))
+    return dividers, assigned, ambiguous
+
+
+def band_metrics(dividers, assigned, targets, expected_bands):
+    """Oracle group labels used only for evaluation, never for assignment."""
+    correct = 0
+    for target, expected_band in zip(targets, expected_bands):
+        x0,y0,x1,y1 = target
+        hits = [(band,b) for band,b in assigned
+                if min(x1,b[2])>max(x0,b[0]) and min(y1,b[3])>max(y0,b[1])]
+        if len(hits)==1:
+            band,b=hits[0]
+            correct += int(band==expected_band and b[0]<=x0 and b[1]<=y0
+                           and b[2]>=x1 and b[3]>=y1)
+    return dict(correct_band_fields=correct, targets=len(targets),
+                divider_candidates=len(dividers))
+
+
 def coverage(boxes, expected):
     """Diagnostic only: one proposal must cover each nonblank oracle field's ink.
     Oracle boxes are evaluation inputs only, never detector inputs.
@@ -94,11 +133,13 @@ if __name__=="__main__":
                             np.linspace(.38,1.0,gray.shape[1],dtype=np.float32)[None,:]))):
             proposals=propose_rows(img)
             targets=[]
+            expected_bands=[]
             for key,(x0,y0,x1,y1) in boxes.items():
                 if not expected[key]:
                     continue
                 yy,xx=np.where(gray[y0:y1,x0:x1]<100)
                 if len(xx):
+                    expected_bands.append(len(counts)+1 if key.startswith('grand_') else int(key.split(':')[0])+1)
                     targets.append((x0+int(xx.min()),y0+int(yy.min()),
                                     x0+int(xx.max())+1,y0+int(yy.max())+1))
             print(seed,name,"ink_coverage",coverage(proposals,targets),
@@ -107,4 +148,7 @@ if __name__=="__main__":
             normalized = propose_rows_normalized(img)
             print(seed,name,"background_normalized","proposals",len(normalized),
                   "strict",strict_metrics(normalized,targets),flush=True)
+            dividers, assigned, ambiguous = propose_group_bands(img)
+            print(seed,name,"group_bands",band_metrics(dividers,assigned,targets,expected_bands),
+                  "expected_dividers",len(counts)+1,"ambiguous",len(ambiguous),flush=True)
     print("Diagnostic only; no semantic assignment, blank verification or acceptance.")
