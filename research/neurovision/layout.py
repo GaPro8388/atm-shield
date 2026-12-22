@@ -25,7 +25,9 @@ def divider_candidates(gray):
         if abs(dx) < w*.40:
             continue
         slope = float(y2-y1)/dx
-        if abs(slope) > .04:
+        # Research hypothesis: tolerate modest camera roll in separator proposals.
+        # This is a geometric search bound, not an acceptance threshold.
+        if abs(slope) > np.tan(np.deg2rad(6.0)):
             continue
         y = float(y1+slope*(w/2-x1))
         if 0 <= y < h:
