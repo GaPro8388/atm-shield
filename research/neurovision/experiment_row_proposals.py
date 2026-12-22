@@ -63,7 +63,35 @@ def propose_rows_directional(gray, dividers):
                    if bh>=5 and bw>=3 and area>=12],key=lambda b:(b[1],b[0]))
 
 
-def propose_group_bands(gray, directional=False):
+def propose_rows_local_rules(gray, dividers):
+    """Candidate: remove long runs only near observed divider geometry."""
+    h, w = gray.shape
+    mask = cv2.adaptiveThreshold(gray,255,cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                 cv2.THRESH_BINARY_INV,31,9)
+    rules = np.zeros_like(mask)
+    length = max(25, w//5) | 1
+    xs = np.arange(w)
+    ys = np.arange(h)[:,None]
+    for d in dividers:
+        slope = d["slope"]
+        rise = int(round(slope*(length-1)/2))
+        half = abs(rise)
+        kernel = np.zeros((2*half+1,length),np.uint8)
+        cv2.line(kernel,(0,half-rise),(length-1,half+rise),1,1)
+        opened = cv2.morphologyEx(mask,cv2.MORPH_OPEN,kernel)
+        center = d["y"] + slope*(xs-w/2)
+        corridor = np.abs(ys-center) <= 3
+        rules |= np.where(corridor,opened,0).astype(np.uint8)
+    ink = cv2.bitwise_and(mask,cv2.bitwise_not(rules))
+    joined = cv2.dilate(ink,np.ones((3,max(3,w//100)),np.uint8))
+    _,_,stats,_ = cv2.connectedComponentsWithStats(joined)
+    return sorted([(max(0,int(x)-2),max(0,int(y)-2),
+                    min(w,int(x+bw)+2),min(h,int(y+bh)+2))
+                   for x,y,bw,bh,area in stats[1:]
+                   if bh>=5 and bw>=3 and area>=12],key=lambda b:(b[1],b[0]))
+
+
+def propose_group_bands(gray, directional=False, local_rules=False):
     """Assign whole proposals to pixel-derived bands; reject ambiguous crossings.
 
     Band indices are geometric candidates, not verified group identities.
@@ -71,7 +99,8 @@ def propose_group_bands(gray, directional=False):
     """
     from layout import divider_candidates
     dividers = divider_candidates(gray)
-    boxes = (propose_rows_directional(gray, dividers) if directional and dividers
+    boxes = (propose_rows_local_rules(gray, dividers) if local_rules and dividers
+             else propose_rows_directional(gray, dividers) if directional and dividers
              else propose_rows(gray))
     assigned, ambiguous = [], []
     for box in boxes:
@@ -238,6 +267,11 @@ if __name__=="__main__":
                   band_metrics(dd,aa,targets,labels),
                   "strict",strict_metrics([b for _,b in aa]+amb,targets),
                   "ambiguous",len(amb),flush=True)
+            ld, la, lm = propose_group_bands(img, local_rules=True)
+            print(seed,"rotation",angle,"local_rules_candidate",
+                  band_metrics(ld,la,targets,labels),
+                  "strict",strict_metrics([b for _,b in la]+lm,targets),
+                  "ambiguous",len(lm),flush=True)
             corrected, correction, (ds, assigned2, ambiguous2) = propose_group_bands_deskewed(img)
             # Compose transforms only for evaluation; never feed labels to detector.
             combined = correction @ np.vstack((matrix, [0.,0.,1.]))
