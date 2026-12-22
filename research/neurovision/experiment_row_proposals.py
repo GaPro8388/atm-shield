@@ -39,7 +39,31 @@ def propose_rows_normalized(gray):
     return propose_rows(normalized)
 
 
-def propose_group_bands(gray):
+def propose_rows_directional(gray, dividers):
+    """Diagnostic: remove long ink runs along observed separator slopes.
+    Work on a temporary binary mask; original grayscale remains untouched.
+    """
+    h, w = gray.shape
+    mask = cv2.adaptiveThreshold(gray,255,cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                 cv2.THRESH_BINARY_INV,31,9)
+    length = max(25, w//5) | 1
+    rules = np.zeros_like(mask)
+    for slope in sorted({round(d["slope"], 2) for d in dividers}):
+        rise = int(round(slope*(length-1)/2))
+        half = abs(rise)
+        kernel = np.zeros((2*half+1,length),np.uint8)
+        cv2.line(kernel,(0,half-rise),(length-1,half+rise),1,1)
+        rules |= cv2.morphologyEx(mask,cv2.MORPH_OPEN,kernel)
+    ink = cv2.bitwise_and(mask,cv2.bitwise_not(rules))
+    joined = cv2.dilate(ink,np.ones((3,max(3,w//100)),np.uint8))
+    _,_,stats,_ = cv2.connectedComponentsWithStats(joined)
+    return sorted([(max(0,int(x)-2),max(0,int(y)-2),
+                    min(w,int(x+bw)+2),min(h,int(y+bh)+2))
+                   for x,y,bw,bh,area in stats[1:]
+                   if bh>=5 and bw>=3 and area>=12],key=lambda b:(b[1],b[0]))
+
+
+def propose_group_bands(gray, directional=False):
     """Assign whole proposals to pixel-derived bands; reject ambiguous crossings.
 
     Band indices are geometric candidates, not verified group identities.
@@ -47,7 +71,8 @@ def propose_group_bands(gray):
     """
     from layout import divider_candidates
     dividers = divider_candidates(gray)
-    boxes = propose_rows(gray)
+    boxes = (propose_rows_directional(gray, dividers) if directional and dividers
+             else propose_rows(gray))
     assigned, ambiguous = [], []
     for box in boxes:
         x0, y0, x1, y1 = box
@@ -208,6 +233,11 @@ if __name__=="__main__":
                   band_metrics(dividers,assigned,targets,labels),
                   "clipped_fields",sum(bool(v) for v in expected.values())-len(targets),
                   "expected_dividers",len(counts)+1,"ambiguous",len(ambiguous),flush=True)
+            dd, aa, amb = propose_group_bands(img, directional=True)
+            print(seed,"rotation",angle,"directional_candidate",
+                  band_metrics(dd,aa,targets,labels),
+                  "strict",strict_metrics([b for _,b in aa]+amb,targets),
+                  "ambiguous",len(amb),flush=True)
             corrected, correction, (ds, assigned2, ambiguous2) = propose_group_bands_deskewed(img)
             # Compose transforms only for evaluation; never feed labels to detector.
             combined = correction @ np.vstack((matrix, [0.,0.,1.]))
