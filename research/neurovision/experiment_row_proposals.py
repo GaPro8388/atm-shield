@@ -151,4 +151,31 @@ if __name__=="__main__":
             dividers, assigned, ambiguous = propose_group_bands(img)
             print(seed,name,"group_bands",band_metrics(dividers,assigned,targets,expected_bands),
                   "expected_dividers",len(counts)+1,"ambiguous",len(ambiguous),flush=True)
+    # Separate diagnostic: rotate both pixels and evaluation labels. The detector
+    # receives pixels only; the transform is never supplied to it.
+    for seed,counts in ((951211,(0,2,1,0,3,4)),(951223,(1,0,4,2,3))):
+        gray,boxes,expected,_,_=document(seed,counts,fonts[seed%len(fonts)])
+        h,w=gray.shape
+        for angle in (-3.,-1.5,1.5,3.):
+            matrix=cv2.getRotationMatrix2D((w/2,h/2),angle,1.)
+            img=cv2.warpAffine(gray,matrix,(w,h),borderValue=255)
+            targets,labels=[],[]
+            for key,(x0,y0,x1,y1) in boxes.items():
+                if not expected[key]:
+                    continue
+                yy,xx=np.where(gray[y0:y1,x0:x1]<100)
+                if not len(xx):
+                    continue
+                pts=np.column_stack((xx+x0,yy+y0,np.ones(len(xx)))) @ matrix.T
+                lo=np.floor(pts.min(axis=0)).astype(int)
+                hi=np.ceil(pts.max(axis=0)).astype(int)+1
+                if np.any(lo<0) or hi[0]>w or hi[1]>h:
+                    continue
+                targets.append((*lo.tolist(),*hi.tolist()))
+                labels.append(len(counts)+1 if key.startswith('grand_') else int(key.split(':')[0])+1)
+            dividers,assigned,ambiguous=propose_group_bands(img)
+            print(seed,"rotation",angle,"group_bands",
+                  band_metrics(dividers,assigned,targets,labels),
+                  "clipped_fields",sum(bool(v) for v in expected.values())-len(targets),
+                  "expected_dividers",len(counts)+1,"ambiguous",len(ambiguous),flush=True)
     print("Diagnostic only; no semantic assignment, blank verification or acceptance.")
