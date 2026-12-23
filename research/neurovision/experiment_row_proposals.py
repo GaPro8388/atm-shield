@@ -272,6 +272,20 @@ if __name__=="__main__":
                   band_metrics(ld,la,targets,labels),
                   "strict",strict_metrics([b for _,b in la]+lm,targets),
                   "ambiguous",len(lm),flush=True)
+            # Full-document diagnostic: clipped or invisible fields remain failures.
+            total_fields = sum(bool(v) for v in expected.values())
+            for candidate, ds0, aa0, amb0 in (
+                    ("baseline", dividers, assigned, ambiguous),
+                    ("directional", dd, aa, amb),
+                    ("local_rules", ld, la, lm)):
+                strict = strict_metrics([b for _, b in aa0] + amb0, targets)
+                bands = band_metrics(ds0, aa0, targets, labels)
+                print(seed, "rotation", angle, "full_roi", candidate,
+                      dict(exact_unique=strict["exact_unique"],
+                           correct_band_fields=bands["correct_band_fields"],
+                           targets=total_fields,
+                           missing_or_clipped=total_fields-len(targets)),
+                      flush=True)
             corrected, correction, (ds, assigned2, ambiguous2) = propose_group_bands_deskewed(img)
             # Compose transforms only for evaluation; never feed labels to detector.
             combined = correction @ np.vstack((matrix, [0.,0.,1.]))
