@@ -296,7 +296,14 @@ if __name__=="__main__":
                 yy,xx=np.where(gray[y0:y1,x0:x1]<100)
                 if not len(xx):
                     continue
-                pts=np.column_stack((xx+x0,yy+y0,np.ones(len(xx)))) @ combined.T
+                source_pts=np.column_stack((xx+x0,yy+y0,np.ones(len(xx))))
+                # Deskew cannot recover ink clipped by the original capture.
+                captured=source_pts @ matrix.T
+                capture_lo=np.floor(captured.min(axis=0)).astype(int)
+                capture_hi=np.ceil(captured.max(axis=0)).astype(int)+1
+                if np.any(capture_lo<0) or capture_hi[0]>w or capture_hi[1]>h:
+                    continue
+                pts=source_pts @ combined.T
                 lo=np.floor(pts.min(axis=0)).astype(int)
                 hi=np.ceil(pts.max(axis=0)).astype(int)+1
                 corrected_targets.append((*lo.tolist(),*hi.tolist()))
@@ -304,4 +311,13 @@ if __name__=="__main__":
             print(seed,"rotation",angle,"deskew_candidate",
                   band_metrics(ds,assigned2,corrected_targets,corrected_labels),
                   "ambiguous",len(ambiguous2),flush=True)
+            strict = strict_metrics([b for _,b in assigned2]+ambiguous2,
+                                    corrected_targets)
+            bands = band_metrics(ds,assigned2,corrected_targets,corrected_labels)
+            print(seed,"rotation",angle,"full_roi","deskew",
+                  dict(exact_unique=strict["exact_unique"],
+                       correct_band_fields=bands["correct_band_fields"],
+                       targets=total_fields,
+                       missing_or_clipped=total_fields-len(corrected_targets)),
+                  flush=True)
     print("Diagnostic only; no semantic assignment, blank verification or acceptance.")
